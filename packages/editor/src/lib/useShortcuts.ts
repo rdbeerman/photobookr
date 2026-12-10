@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useProjectStore } from '@/store'
 import { parsePosition } from './layout'
 import { saveProjectToFile } from './projectActions'
+import { confirmRemovePhoto, isDialogOpen } from '@/lib/dialogs'
 
 const MAX_ZOOM = 3
 const ZOOM_STEP = 0.1
@@ -29,6 +30,9 @@ export function useShortcuts(enabled: boolean) {
 }
 
 function handleKeyDown(e: KeyboardEvent) {
+  // An open dialog owns the keyboard (Enter, Escape, Tab)
+  if (isDialogOpen()) return
+
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
   const command = e.metaKey || e.ctrlKey
 
@@ -94,10 +98,12 @@ function handleKeyDown(e: KeyboardEvent) {
       deselect()
     } else if (editor.selectedImageId && project.images[editor.selectedImageId]) {
       // In the library: remove it from the book altogether
-      if (confirm('Remove this photo?')) {
-        store.removeImage(editor.selectedImageId)
+      const imageId = editor.selectedImageId
+      confirmRemovePhoto().then((ok) => {
+        if (!ok) return
+        useProjectStore.getState().removeImage(imageId)
         deselect()
-      }
+      })
     }
     return
   }

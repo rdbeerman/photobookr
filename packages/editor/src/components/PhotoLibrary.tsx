@@ -5,6 +5,7 @@ import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { cn, formatFileSize } from '@/lib/utils'
 import type { ImageAsset } from '@/types'
+import { confirmRemovePhoto, showAlert } from '@/lib/dialogs'
 
 const COLLAPSED_KEY = 'photobookr-library-collapsed'
 
@@ -40,7 +41,12 @@ export function PhotoLibrary() {
           setProgress({ done, total })
         )
         addImages(added)
-        if (failed.length) alert(`Could not import:\n${failed.join('\n')}`)
+        if (failed.length) {
+          showAlert({
+            title: `Could not import ${failed.length === 1 ? '1 photo' : `${failed.length} photos`}`,
+            message: failed.join('\n'),
+          })
+        }
       } finally {
         setProgress(null)
       }
@@ -207,9 +213,9 @@ export function PhotoLibrary() {
                     {formatFileSize(image.size)}
                   </span>
                   <button
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation()
-                      if (confirm('Remove this photo?')) {
+                      if (await confirmRemovePhoto()) {
                         removeImage(image.id)
                       }
                     }}

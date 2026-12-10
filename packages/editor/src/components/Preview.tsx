@@ -5,6 +5,7 @@ import type { Swiper as SwiperType } from 'swiper'
 import 'swiper/css'
 import { useProjectStore } from '@/store'
 import { spreadRatio } from '@/lib/layout'
+import { hasCustomColors } from '@/lib/bookTheme'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { SpreadView } from './SpreadView'
 import { TitlePage } from './TitlePage'
@@ -507,22 +508,26 @@ export function Preview() {
   const cover = project.spreads.find((s) => s.type === 'cover')
   const photoSpreads = project.spreads.filter((s) => s.type !== 'cover' && hasPhotos(s))
 
+  const custom = hasCustomColors(project.theme)
+
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col"
+      className={`fixed inset-0 z-50 flex flex-col bg-[var(--book-bg)] text-[color:var(--book-fg)] ${custom ? 'book-custom' : ''}`}
       style={{
-        backgroundColor: project.theme.background,
-        color: project.theme.foreground,
+        ...(custom && {
+          '--book-bg': project.theme.background,
+          '--book-fg': project.theme.foreground,
+        }),
         fontFamily: project.theme.fontFamily,
-      }}
+      } as React.CSSProperties}
     >
       {/* Rotate prompt for mobile portrait */}
-      <div className="rotate-prompt hidden fixed inset-0 bg-white z-[1000] flex-col justify-center items-center text-center p-8 portrait:flex landscape:hidden">
+      <div className="rotate-prompt hidden fixed inset-0 bg-[var(--book-bg)] z-[1000] flex-col justify-center items-center text-center p-8 portrait:flex landscape:hidden">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-16 h-16 mb-8 animate-[rotate-hint_2s_ease-in-out_infinite]">
           <rect x="4" y="2" width="16" height="20" rx="2" />
           <line x1="12" y1="18" x2="12" y2="18.01" strokeWidth="2" strokeLinecap="round" />
         </svg>
-        <p className="text-base text-gray-600 tracking-wide">Rotate your device to landscape</p>
+        <p className="text-base text-[color:var(--book-secondary)] tracking-wide">Rotate your device to landscape</p>
       </div>
 
       {/* Swiper */}
@@ -537,7 +542,7 @@ export function Preview() {
         onSlideChange={(swiper) => setCurrentIndex(swiper.activeIndex)}
       >
         {/* Title page */}
-        <SwiperSlide className="border-b border-[#eee]">
+        <SwiperSlide className="border-b border-[var(--book-line)]">
           <TitlePage
             fullScreen
             meta={project.meta}
@@ -577,7 +582,7 @@ export function Preview() {
 
         {/* Footer slide */}
         {project.meta.endPage !== false && (
-          <SwiperSlide className="flex justify-center items-center border-t border-gray-200 text-gray-400 text-xs tracking-[0.2em]">
+          <SwiperSlide className="flex justify-center items-center border-t border-[var(--book-line)] text-[color:var(--book-faint)] text-xs tracking-[0.2em]">
             <span>End</span>
           </SwiperSlide>
         )}
@@ -585,14 +590,14 @@ export function Preview() {
 
       {/* Escape hint */}
       <div
-        className="fixed top-4 left-4 text-xs text-gray-400 tracking-[0.1em] z-50 pointer-events-none transition-opacity duration-200"
+        className="fixed top-4 left-4 text-xs text-[color:var(--book-faint)] tracking-[0.1em] z-50 pointer-events-none transition-opacity duration-200"
         style={{ opacity: lbPhase !== 'closed' ? 0 : 1 }}
       >
         Press Esc to exit
       </div>
 
       {/* Page number */}
-      <div className="fixed bottom-8 right-8 text-xs text-gray-400 tracking-[0.1em] z-50 pointer-events-none transition-opacity duration-200"
+      <div className="fixed bottom-8 right-8 text-xs text-[color:var(--book-faint)] tracking-[0.1em] z-50 pointer-events-none transition-opacity duration-200"
         style={{ opacity: lbPhase !== 'closed' ? 0 : 1 }}
       >
         {currentIndex > 0 && currentIndex <= photoSpreads.length && (
@@ -621,7 +626,7 @@ export function Preview() {
         <div
           className="absolute inset-0 transition-opacity duration-[340ms]"
           style={{
-            background: 'rgba(252, 252, 252, 0.93)',
+            background: 'var(--book-veil)',
             backdropFilter: 'blur(18px) saturate(1.05)',
             WebkitBackdropFilter: 'blur(18px) saturate(1.05)',
             opacity: lbPhase !== 'closed' ? backdropOpacity : 0,
@@ -631,7 +636,7 @@ export function Preview() {
         {/* Frame */}
         <figure
           ref={frameRef}
-          className={`absolute overflow-hidden bg-white shadow-[0_26px_70px_rgba(0,0,0,0.13),0_2px_8px_rgba(0,0,0,0.06)] origin-top-left ${lbPhase !== 'closed' ? 'visible' : 'invisible'}`}
+          className={`absolute overflow-hidden bg-[var(--book-bg)] [box-shadow:var(--book-shadow)] origin-top-left ${lbPhase !== 'closed' ? 'visible' : 'invisible'}`}
           style={{
             left: lbFinal?.left ?? 0,
             top: lbFinal?.top ?? 0,
@@ -661,7 +666,7 @@ export function Preview() {
 
         {/* Close button */}
         <button
-          className={`absolute text-gray-400 text-[0.6875rem] font-inherit tracking-[0.2em] uppercase select-none p-2 bg-transparent border-0 cursor-pointer hover:text-black transition-opacity duration-200 ${lbPhase !== 'closed' ? 'opacity-100 pointer-events-auto delay-[160ms]' : 'opacity-0 pointer-events-none'}`}
+          className={`absolute text-[color:var(--book-faint)] text-[0.6875rem] font-inherit tracking-[0.2em] uppercase select-none p-2 bg-transparent border-0 cursor-pointer hover:text-[color:var(--book-fg)] transition-opacity duration-200 ${lbPhase !== 'closed' ? 'opacity-100 pointer-events-auto delay-[160ms]' : 'opacity-0 pointer-events-none'}`}
           style={{
             top: 'calc(3vh + env(safe-area-inset-top, 0px))',
             right: 'calc(3vw + env(safe-area-inset-right, 0px))',
@@ -673,7 +678,7 @@ export function Preview() {
 
         {/* Hint */}
         <div
-          className={`absolute left-1/2 -translate-x-1/2 text-gray-400 text-[0.6875rem] font-inherit tracking-[0.2em] uppercase select-none whitespace-nowrap transition-opacity duration-200 ${lbPhase !== 'closed' ? 'opacity-100 delay-[160ms]' : 'opacity-0'}`}
+          className={`absolute left-1/2 -translate-x-1/2 text-[color:var(--book-faint)] text-[0.6875rem] font-inherit tracking-[0.2em] uppercase select-none whitespace-nowrap transition-opacity duration-200 ${lbPhase !== 'closed' ? 'opacity-100 delay-[160ms]' : 'opacity-0'}`}
           style={{
             bottom: 'calc(3vh + env(safe-area-inset-bottom, 0px))',
           }}

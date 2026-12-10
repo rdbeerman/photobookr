@@ -5,6 +5,7 @@ import { storage } from '@/lib/storage'
 import { cn, downloadBlob, slugify } from '@/lib/utils'
 import { PROJECT_EXTENSION } from '@/lib/projectFile'
 import { confirmDiscard, openProjectFile, saveProjectToFile } from '@/lib/projectActions'
+import { showAlert } from '@/lib/dialogs'
 
 const iconButton = cn(
   'p-2 rounded-lg',
@@ -37,7 +38,10 @@ export function Header() {
       downloadBlob(blob, `${slugify(project.meta.title)}.zip`)
     } catch (error) {
       console.error('Export failed:', error)
-      alert('Export failed. Please try again.')
+      showAlert({
+        title: 'Export failed',
+        message: 'Please try again.',
+      })
     }
   }
 
@@ -66,7 +70,7 @@ export function Header() {
       <div className="flex items-center gap-2">
         <button
           className={iconButton}
-          onClick={() => confirmDiscard() && closeProject()}
+          onClick={async () => (await confirmDiscard()) && closeProject()}
           title="New photobook"
           aria-label="New photobook"
         >
@@ -74,7 +78,7 @@ export function Header() {
         </button>
         <button
           className={iconButton}
-          onClick={() => confirmDiscard() && fileInput.current?.click()}
+          onClick={async () => (await confirmDiscard()) && fileInput.current?.click()}
           title="Open project file"
           aria-label="Open project file"
         >

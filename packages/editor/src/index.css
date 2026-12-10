@@ -15,6 +15,20 @@
     --primary-foreground: 0 0% 98%;
   }
 
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: 0 0% 9%;
+      --foreground: 0 0% 93%;
+      --muted: 0 0% 14.9%;
+      --muted-foreground: 0 0% 60%;
+      --border: 0 0% 18%;
+      --accent: 0 0% 14.9%;
+      --accent-foreground: 0 0% 98%;
+      --primary: 0 0% 93%;
+      --primary-foreground: 0 0% 9%;
+    }
+  }
+
   * {
     @apply border-border;
   }
@@ -43,7 +57,7 @@
 
 /* Image loading placeholder */
 .image-loading {
-  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background: linear-gradient(90deg, hsl(var(--muted)) 25%, hsl(var(--border)) 50%, hsl(var(--muted)) 75%);
   background-size: 200% 100%;
   animation: loading 1.5s infinite;
 }
@@ -69,6 +83,7 @@
   align-items: center;
   overflow: hidden;
   text-align: center;
+  color: var(--book-fg);
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   font-feature-settings: normal;
   line-height: normal;
@@ -91,7 +106,7 @@
   font-size: calc(var(--u) * 0.875);
   font-weight: 300;
   letter-spacing: 0.15em;
-  color: #666;
+  color: var(--book-secondary);
   margin-top: calc(var(--u) * 1.5);
 }
 
@@ -104,7 +119,7 @@
   bottom: calc(var(--u) * 3);
   font-size: calc(var(--u) * 0.75);
   letter-spacing: 0.2em;
-  color: #999;
+  color: var(--book-faint);
   text-transform: uppercase;
 }
 

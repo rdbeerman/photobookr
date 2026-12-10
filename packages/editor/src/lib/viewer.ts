@@ -1,4 +1,6 @@
 import type { Project, Spread } from '@/types'
+import bookCss from '../book.css?raw'
+import { hasCustomColors } from './bookTheme'
 import { PAGE_HEIGHT, PAGE_WIDTH, cropStyle, layoutPage, spreadRatio } from './layout'
 
 function escapeHtml(text: string): string {
@@ -44,6 +46,10 @@ export function generateViewerHtml(project: Project): string {
         .join('')}</div>`
     : ''
   const { title, subtitle, authors } = project.meta
+  const { background, foreground } = project.theme
+  const bodyAttrs = hasCustomColors(project.theme)
+    ? ` class="book-custom" style="--book-bg: ${background}; --book-fg: ${foreground}"`
+    : ''
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -53,6 +59,7 @@ export function generateViewerHtml(project: Project): string {
     <title>${escapeHtml(title)}</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
     <style>
+${bookCss}
         * {
             margin: 0;
             padding: 0;
@@ -65,8 +72,8 @@ export function generateViewerHtml(project: Project): string {
 
         body {
             min-height: 100%;
-            background: ${project.theme.background};
-            color: ${project.theme.foreground};
+            background: var(--book-bg);
+            color: var(--book-fg);
             font-family: ${project.theme.fontFamily};
         }
 
@@ -85,7 +92,7 @@ export function generateViewerHtml(project: Project): string {
 
         .slide-header {
             flex-direction: column;
-            border-bottom: 1px solid #eee;
+            border-bottom: 1px solid var(--book-line);
             text-align: center;
             font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
         }
@@ -99,8 +106,8 @@ export function generateViewerHtml(project: Project): string {
         }
 
         .slide-footer {
-            border-top: 1px solid #eee;
-            color: #999;
+            border-top: 1px solid var(--book-line);
+            color: var(--book-faint);
             font-size: 0.75rem;
             letter-spacing: 0.2em;
         }
@@ -116,7 +123,7 @@ export function generateViewerHtml(project: Project): string {
             font-size: 0.875rem;
             font-weight: 300;
             letter-spacing: 0.15em;
-            color: #666;
+            color: var(--book-secondary);
             margin-top: 1.5rem;
         }
 
@@ -125,7 +132,7 @@ export function generateViewerHtml(project: Project): string {
             bottom: 3rem;
             font-size: 0.75rem;
             letter-spacing: 0.2em;
-            color: #999;
+            color: var(--book-faint);
             text-transform: uppercase;
         }
 
@@ -158,7 +165,7 @@ export function generateViewerHtml(project: Project): string {
             display: none;
             position: fixed;
             inset: 0;
-            background: ${project.theme.background};
+            background: var(--book-bg);
             z-index: 1000;
             flex-direction: column;
             justify-content: center;
@@ -181,7 +188,7 @@ export function generateViewerHtml(project: Project): string {
 
         .rotate-prompt p {
             font-size: 1rem;
-            color: #666;
+            color: var(--book-secondary);
             letter-spacing: 0.1em;
         }
 
@@ -230,7 +237,7 @@ export function generateViewerHtml(project: Project): string {
             top: 0;
             left: 0;
             height: 2px;
-            background: ${project.theme.foreground};
+            background: var(--book-fg);
             width: 0%;
             z-index: 100;
             opacity: 0;
@@ -246,7 +253,7 @@ export function generateViewerHtml(project: Project): string {
             bottom: 2rem;
             right: 2rem;
             font-size: 0.75rem;
-            color: #999;
+            color: var(--book-faint);
             letter-spacing: 0.1em;
             z-index: 50;
             pointer-events: none;
@@ -305,7 +312,7 @@ export function generateViewerHtml(project: Project): string {
         .lightbox-backdrop {
             position: absolute;
             inset: 0;
-            background: rgba(252, 252, 252, 0.93);
+            background: var(--book-veil);
             -webkit-backdrop-filter: blur(18px) saturate(1.05);
             backdrop-filter: blur(18px) saturate(1.05);
             opacity: 0;
@@ -320,8 +327,8 @@ export function generateViewerHtml(project: Project): string {
             position: absolute;
             visibility: hidden;
             overflow: hidden;
-            background: #fff;
-            box-shadow: 0 26px 70px rgba(0, 0, 0, 0.13), 0 2px 8px rgba(0, 0, 0, 0.06);
+            background: var(--book-bg);
+            box-shadow: var(--book-shadow);
             transform-origin: 0 0;
             will-change: transform;
         }
@@ -341,7 +348,7 @@ export function generateViewerHtml(project: Project): string {
 
         .lightbox-ui {
             position: absolute;
-            color: #999;
+            color: var(--book-faint);
             font-size: 0.6875rem;
             font-family: inherit;
             letter-spacing: 0.2em;
@@ -370,7 +377,7 @@ export function generateViewerHtml(project: Project): string {
         }
 
         .lightbox-close:hover {
-            color: #000;
+            color: var(--book-fg);
         }
 
         .lightbox:focus {
@@ -433,7 +440,7 @@ export function generateViewerHtml(project: Project): string {
         }
     </style>
 </head>
-<body>
+<body${bodyAttrs}>
     <div class="rotate-prompt">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
             <rect x="4" y="2" width="16" height="20" rx="2" />

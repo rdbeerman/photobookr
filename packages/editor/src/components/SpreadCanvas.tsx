@@ -8,6 +8,7 @@ import { cropStyle, layoutPage, parsePosition, spreadRatio } from '@/lib/layout'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { TitlePage } from './TitlePage'
 import type { ImageAsset, ImagePlacement, Page, Spread } from '@/types'
+import { showAlert } from '@/lib/dialogs'
 
 const MAX_ZOOM = 3
 
@@ -54,7 +55,12 @@ export function SpreadCanvas() {
       try {
         const { added, failed } = await importPhotos(files, () => {})
         addImages(added, { spreadId: spread.id, pageId })
-        if (failed.length) alert(`Could not import:\n${failed.join('\n')}`)
+        if (failed.length) {
+          showAlert({
+            title: `Could not import ${failed.length === 1 ? '1 photo' : `${failed.length} photos`}`,
+            message: failed.join('\n'),
+          })
+        }
       } finally {
         setIsUploading(false)
       }
@@ -104,7 +110,7 @@ export function SpreadCanvas() {
     >
       <div className="w-full h-full flex items-center justify-center">
         <div
-          className="flex bg-white shadow-lg rounded-sm"
+          className="flex bg-[var(--book-bg)] shadow-lg rounded-sm dark:ring-1 dark:ring-border"
           style={{
             // As large as fits both the width and the height of the canvas
             width: `min(100cqw - 4rem, (100cqh - 4rem) * ${ratio})`,

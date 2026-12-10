@@ -3,6 +3,7 @@
 import { useProjectStore } from '@/store'
 import { PROJECT_EXTENSION, createProjectFile, readProjectFile } from './projectFile'
 import { downloadBlob, slugify } from './utils'
+import { showAlert, showConfirm } from '@/lib/dialogs'
 
 export async function saveProjectToFile() {
   const project = useProjectStore.getState().project
@@ -12,17 +13,23 @@ export async function saveProjectToFile() {
     useProjectStore.getState().markSaved(project.updatedAt)
   } catch (error) {
     console.error('Save failed:', error)
-    alert(`Could not save the project. ${error instanceof Error ? error.message : ''}`)
+    showAlert({
+      title: 'Could not save the project',
+      message: error instanceof Error ? error.message : undefined,
+    })
   }
 }
 
 /** The browser holds one book at a time, so replacing it needs a confirmation. */
-export function confirmDiscard(): boolean {
+export async function confirmDiscard(): Promise<boolean> {
   const { project, savedAt } = useProjectStore.getState()
   if (!project || project.updatedAt === savedAt) return true
-  return confirm(
-    `"${project.meta.title}" has changes that aren't saved to a file. Discard them?`
-  )
+  return showConfirm({
+    title: 'Discard unsaved changes?',
+    message: `"${project.meta.title}" has changes that aren't saved to a file.`,
+    confirmLabel: 'Discard',
+    destructive: true,
+  })
 }
 
 export async function openProjectFile(file: File) {
@@ -31,6 +38,9 @@ export async function openProjectFile(file: File) {
     useProjectStore.getState().loadProject(project)
   } catch (error) {
     console.error('Open failed:', error)
-    alert(`Could not open the project. ${error instanceof Error ? error.message : ''}`)
+    showAlert({
+      title: 'Could not open the project',
+      message: error instanceof Error ? error.message : undefined,
+    })
   }
 }

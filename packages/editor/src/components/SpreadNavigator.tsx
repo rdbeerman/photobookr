@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { PLACEMENT_DRAG } from '@/lib/dragTypes'
 import { SpreadView } from './SpreadView'
 import { TitlePage } from './TitlePage'
+import { showConfirm } from '@/lib/dialogs'
 
 /** How long a dragged photo hovers over a thumbnail before that page opens */
 const HOVER_OPEN_MS = 600
@@ -117,7 +118,7 @@ export function SpreadNavigator() {
               }}
             >
               {/* Thumbnail content */}
-              <div className="absolute inset-0 bg-white">
+              <div className="absolute inset-0 bg-[var(--book-bg)]">
                 {spread.type === 'cover' ? (
                   <TitlePage
                     meta={project.meta}
@@ -144,9 +145,16 @@ export function SpreadNavigator() {
               {/* Delete button (not for cover) */}
               {index > 0 && (
                 <button
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     e.stopPropagation()
-                    if (confirm('Delete this spread?')) {
+                    if (
+                      await showConfirm({
+                        title: 'Delete this spread?',
+                        message: 'Its photos stay in the library.',
+                        confirmLabel: 'Delete',
+                        destructive: true,
+                      })
+                    ) {
                       removeSpread(spread.id)
                     }
                   }}
