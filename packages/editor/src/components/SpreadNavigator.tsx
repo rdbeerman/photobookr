@@ -1,6 +1,9 @@
 import { Plus, Trash2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useProjectStore } from '@/store'
+import { useImageUrls } from '@/lib/useImageUrls'
+import { spreadRatio } from '@/lib/layout'
 import { cn } from '@/lib/utils'
+import { SpreadView } from './SpreadView'
 
 export function SpreadNavigator() {
   const project = useProjectStore((s) => s.project)
@@ -8,7 +11,9 @@ export function SpreadNavigator() {
   const setCurrentSpread = useProjectStore((s) => s.setCurrentSpread)
   const addSpread = useProjectStore((s) => s.addSpread)
   const removeSpread = useProjectStore((s) => s.removeSpread)
-  const imageUrls = useProjectStore((s) => s.imageUrls)
+  const imageUrls = useImageUrls(
+    project?.spreads.flatMap((s) => s.pages.flatMap((p) => p.images.map((i) => i.imageId))) ?? []
+  )
 
   if (!project) return null
 
@@ -57,47 +62,35 @@ export function SpreadNavigator() {
       <div className="flex-1 flex items-center gap-2 overflow-x-auto scrollbar-hide py-2">
         {spreads.map((spread, index) => {
           const isActive = index === currentSpreadIndex
-          const isCover = spread.type === 'cover'
 
           return (
-            <button
+            <div
               key={spread.id}
+              role="button"
+              tabIndex={0}
+              aria-label={index === 0 ? 'Cover' : `Spread ${index}`}
               onClick={() => setCurrentSpread(index)}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault()
+                  setCurrentSpread(index)
+                }
+              }}
               className={cn(
-                'relative flex-shrink-0 rounded-md overflow-hidden',
+                'relative flex-shrink-0 rounded-md overflow-hidden cursor-pointer',
                 'border-2 transition-all',
                 isActive
                   ? 'border-foreground ring-2 ring-foreground/20'
                   : 'border-border hover:border-muted-foreground'
               )}
               style={{
-                width: isCover ? 64 : 112,
+                width: 64 * spreadRatio(spread),
                 height: 64,
               }}
             >
               {/* Thumbnail content */}
-              <div
-                className={cn(
-                  'absolute inset-0 flex',
-                  isCover ? '' : 'divide-x divide-border'
-                )}
-              >
-                {spread.pages.map((page) => (
-                  <div
-                    key={page.id}
-                    className="flex-1 bg-white flex items-center justify-center"
-                  >
-                    {page.images[0] && imageUrls[page.images[0].imageId] ? (
-                      <img
-                        src={imageUrls[page.images[0].imageId]}
-                        alt=""
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-muted" />
-                    )}
-                  </div>
-                ))}
+              <div className="absolute inset-0 bg-white">
+                <SpreadView spread={spread} images={project.images} imageUrls={imageUrls} />
               </div>
 
               {/* Spread number */}
@@ -129,7 +122,7 @@ export function SpreadNavigator() {
                   <Trash2 className="w-3 h-3" />
                 </button>
               )}
-            </button>
+            </div>
           )
         })}
 

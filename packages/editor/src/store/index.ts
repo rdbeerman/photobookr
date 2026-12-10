@@ -9,9 +9,7 @@ import type {
   ImageAsset,
   EditorState,
   Theme,
-  LayoutType,
   CropSettings,
-  FrameSettings,
 } from '@/types'
 import { generateId } from '@/lib/utils'
 
@@ -37,7 +35,7 @@ interface ProjectStore {
   reorderSpreads: (fromIndex: number, toIndex: number) => void
 
   // Actions - Pages
-  updatePageLayout: (spreadId: string, pageId: string, layout: LayoutType) => void
+  updatePageLayout: (spreadId: string, pageId: string, layout: string) => void
 
   // Actions - Images
   addImage: (asset: ImageAsset, url: string) => void
@@ -48,12 +46,14 @@ interface ProjectStore {
   addImageToPage: (spreadId: string, pageId: string, imageId: string) => void
   removeImageFromPage: (spreadId: string, pageId: string, placementId: string) => void
   updateImageCrop: (spreadId: string, pageId: string, placementId: string, crop: Partial<CropSettings>) => void
-  updateImageFrame: (spreadId: string, pageId: string, placementId: string, frame: Partial<FrameSettings>) => void
-  reorderImagesInPage: (spreadId: string, pageId: string, fromIndex: number, toIndex: number) => void
+  replacePlacementImage: (spreadId: string, placementId: string, imageId: string) => void
+  swapPlacements: (spreadId: string, fromId: string, toId: string) => void
+  setPageRatios: (spreadId: string, pageId: string, ratios: string[]) => void
 
   // Actions - Editor
   setCurrentSpread: (index: number) => void
   setSelectedImage: (imageId: string | null) => void
+  setSelectedPlacement: (placementId: string | null) => void
   setViewMode: (mode: 'edit' | 'preview') => void
   setZoom: (zoom: number) => void
   setDragging: (isDragging: boolean) => void
@@ -70,19 +70,10 @@ const defaultTheme: Theme = {
   fontWeight: 300,
 }
 
-const defaultFrame: FrameSettings = {
-  borderWidth: 0,
-  borderColor: '#000000',
-  borderRadius: 0,
-  padding: 0,
-  backgroundColor: 'transparent',
-  shadow: 'none',
-}
-
 const createEmptyPage = (type: Page['type'] = 'normalpage'): Page => ({
   id: generateId(),
   type,
-  layout: 'single',
+  layout: 'auto',
   images: [],
 })
 
@@ -102,6 +93,7 @@ export const useProjectStore = create<ProjectStore>()(
         currentProjectId: null,
         currentSpreadIndex: 0,
         selectedImageId: null,
+        selectedPlacementId: null,
         viewMode: 'edit',
         zoom: 1,
         isDragging: false,
@@ -258,19 +250,11 @@ export const useProjectStore = create<ProjectStore>()(
               const placement: ImagePlacement = {
                 id: generateId(),
                 imageId,
-                position: {
-                  left: 0,
-                  top: 0,
-                  width: 100,
-                  height: 100,
-                  zIndex: page.images.length,
-                },
                 crop: {
                   aspectRatio: 'original',
                   position: '50% 50%',
                   zoom: 1,
                 },
-                frame: { ...defaultFrame },
               }
               page.images.push(placement)
               state.project.updatedAt = new Date().toISOString()
@@ -306,35 +290,51 @@ export const useProjectStore = create<ProjectStore>()(
         })
       },
 
-      updateImageFrame: (spreadId, pageId, placementId, frame) => {
+      replacePlacementImage: (spreadId, placementId, imageId) => {
         set((state) => {
-          if (state.project) {
-            const spread = state.project.spreads.find(s => s.id === spreadId)
-            const page = spread?.pages.find(p => p.id === pageId)
-            const placement = page?.images.find(img => img.id === placementId)
-            if (placement) {
-              if (!placement.frame) {
-                placement.frame = { ...defaultFrame }
-              }
-              Object.assign(placement.frame, frame)
-              state.project.updatedAt = new Date().toISOString()
-            }
+          const spread = state.project?.spreads.find(s => s.id === spreadId)
+          const placement = spread?.pages.flatMap(p => p.images).find(img => img.id === placementId)
+          if (state.project && placement) {
+            placement.imageId = imageId
+            // The old crop was framed for a different photo; keep only the shape.
+            placement.crop.position = '50% 50%'
+            placement.crop.zoom = 1
+            state.project.updatedAt = new Date().toISOString()
           }
         })
       },
 
-      reorderImagesInPage: (spreadId, pageId, fromIndex, toIndex) => {
+      swapPlacements: (spreadId, fromId, toId) => {
         set((state) => {
-          if (state.project) {
-            const spread = state.project.spreads.find(s => s.id === spreadId)
-            const page = spread?.pages.find(p => p.id === pageId)
-            if (page) {
-              const [image] = page.images.splice(fromIndex, 1)
-              if (image) {
-                page.images.splice(toIndex, 0, image)
-                state.project.updatedAt = new Date().toISOString()
-              }
+          const spread = state.project?.spreads.find(s => s.id === spreadId)
+          if (!state.project || !spread || fromId === toId) return
+          const find = (id: string) => {
+            for (const page of spread.pages) {
+              const index = page.images.findIndex(img => img.id === id)
+              if (index >= 0) return { page, index }
             }
+            return null
+          }
+          const from = find(fromId)
+          const to = find(toId)
+          if (!from || !to) return
+          const a = from.page.images[from.index]!
+          const b = to.page.images[to.index]!
+          from.page.images[from.index] = b
+          to.page.images[to.index] = a
+          state.project.updatedAt = new Date().toISOString()
+        })
+      },
+
+      setPageRatios: (spreadId, pageId, ratios) => {
+        set((state) => {
+          const spread = state.project?.spreads.find(s => s.id === spreadId)
+          const page = spread?.pages.find(p => p.id === pageId)
+          if (state.project && page) {
+            page.images.forEach((placement, i) => {
+              placement.crop.aspectRatio = ratios[i] ?? 'original'
+            })
+            state.project.updatedAt = new Date().toISOString()
           }
         })
       },
@@ -343,12 +343,19 @@ export const useProjectStore = create<ProjectStore>()(
       setCurrentSpread: (index) => {
         set((state) => {
           state.editor.currentSpreadIndex = index
+          state.editor.selectedPlacementId = null
         })
       },
 
       setSelectedImage: (imageId) => {
         set((state) => {
           state.editor.selectedImageId = imageId
+        })
+      },
+
+      setSelectedPlacement: (placementId) => {
+        set((state) => {
+          state.editor.selectedPlacementId = placementId
         })
       },
 

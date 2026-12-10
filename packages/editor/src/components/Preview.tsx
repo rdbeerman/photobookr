@@ -4,8 +4,9 @@ import { Keyboard, Mousewheel } from 'swiper/modules'
 import type { Swiper as SwiperType } from 'swiper'
 import 'swiper/css'
 import { useProjectStore } from '@/store'
-import { storage } from '@/lib/storage'
-import { parseAspectRatio } from '@/lib/utils'
+import { spreadRatio } from '@/lib/layout'
+import { useImageUrls } from '@/lib/useImageUrls'
+import { SpreadView } from './SpreadView'
 
 // Constants for lightbox animations
 const LB_EASE = 'cubic-bezier(.22, .8, .28, 1)'
@@ -24,8 +25,9 @@ interface Rect {
 
 export function Preview() {
   const project = useProjectStore((s) => s.project)
-  const imageUrls = useProjectStore((s) => s.imageUrls)
-  const setImageUrl = useProjectStore((s) => s.setImageUrl)
+  const imageUrls = useImageUrls(
+    project?.spreads.flatMap((s) => s.pages.flatMap((p) => p.images.map((i) => i.imageId))) ?? []
+  )
   const setViewMode = useProjectStore((s) => s.setViewMode)
 
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -37,7 +39,7 @@ export function Preview() {
   const [lbFinal, setLbFinal] = useState<Rect | null>(null)
   const [lbImageSrc, setLbImageSrc] = useState<string>('')
   const [lbIsCropped, setLbIsCropped] = useState(false)
-  const [lbCropStyles, setLbCropStyles] = useState<{ objectPosition?: string; transform?: string }>({})
+  const [lbCropStyles, setLbCropStyles] = useState<React.CSSProperties>({})
 
   // Lightbox interaction state
   const [zoomScale, setZoomScale] = useState(1)
@@ -73,23 +75,6 @@ export function Preview() {
     ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
     : false
 
-  // Load all images
-  useEffect(() => {
-    if (!project) return
-
-    for (const spread of project.spreads) {
-      for (const page of spread.pages) {
-        for (const placement of page.images) {
-          if (!imageUrls[placement.imageId]) {
-            storage.getImageUrl(placement.imageId, 'optimized').then((url) => {
-              setImageUrl(placement.imageId, url)
-            }).catch(() => {})
-          }
-        }
-      }
-    }
-  }, [project, imageUrls, setImageUrl])
-
   // Keyboard navigation
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -106,11 +91,11 @@ export function Preview() {
         return
       }
 
+      // Arrow keys are handled by Swiper's keyboard module
       if (e.key === 'Escape') {
         setViewMode('edit')
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        swiperRef.current?.slidePrev()
-      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') {
+      } else if (e.key === ' ') {
+        e.preventDefault()
         swiperRef.current?.slideNext()
       }
     },
@@ -186,7 +171,7 @@ export function Preview() {
     const cropWrapper = img.closest('.crop-wrapper')
     let ratio: number
     let isCropped = false
-    let cropStyles: { objectPosition?: string; transform?: string } = {}
+    let cropStyles: React.CSSProperties = {}
 
     if (cropWrapper) {
       const wrapperRect = cropWrapper.getBoundingClientRect()
@@ -195,6 +180,7 @@ export function Preview() {
       const cs = getComputedStyle(img)
       cropStyles = {
         objectPosition: cs.objectPosition || 'center',
+        transformOrigin: img.style.transformOrigin || 'center',
         transform: cs.transform !== 'none' ? cs.transform : undefined
       }
     } else {
@@ -230,7 +216,7 @@ export function Preview() {
           setFrameTransition(`transform ${LB_OPEN_MS}ms ${LB_EASE}`)
           setFrameTransform('translate(0px, 0px) scale(1, 1)')
           setTimeout(() => {
-            if (lbPhase === 'opening') setLbPhase('open')
+            setLbPhase((phase) => (phase === 'opening' ? 'open' : phase))
           }, LB_OPEN_MS)
         })
       })
@@ -516,8 +502,8 @@ export function Preview() {
 
   if (!project) return null
 
-  // Get total photo spreads (excluding cover)
-  const photoSpreads = project.spreads.filter(s => s.type !== 'cover')
+  // Every spread with photos, cover included
+  const photoSpreads = project.spreads.filter((s) => s.pages.some((p) => p.images.length > 0))
   const totalSlides = photoSpreads.length + 2 // header + footer
 
   return (
@@ -573,115 +559,27 @@ export function Preview() {
         </SwiperSlide>
 
         {/* Photo spreads */}
-        {photoSpreads.map((spread) => {
-          // Collect all images from the spread
-          const allImages: Array<{
-            imageId: string
-            left: number
-            top: number
-            width: number
-            height: number
-            crop: string
-            cropPosition: string
-            cropZoom: number
-          }> = []
-
-          spread.pages.forEach(page => {
-            page.images.forEach(placement => {
-              const asset = project.images[placement.imageId]
-              allImages.push({
-                imageId: placement.imageId,
-                left: placement.position.left,
-                top: placement.position.top,
-                width: asset?.width || placement.position.width,
-                height: asset?.height || placement.position.height,
-                crop: placement.crop.aspectRatio,
-                cropPosition: placement.crop.position,
-                cropZoom: placement.crop.zoom
-              })
-            })
-          })
-
-          if (allImages.length === 0) return null
-
-          // Sort by left position and group into columns
-          allImages.sort((a, b) => a.left - b.left)
-
-          const columns: typeof allImages[] = []
-          allImages.forEach(img => {
-            const existingCol = columns.find(col => {
-              const firstCol = col[0]
-              return firstCol && Math.abs(firstCol.left - img.left) < 300
-            })
-            if (existingCol) {
-              existingCol.push(img)
-            } else {
-              columns.push([img])
-            }
-          })
-
-          // Sort each column by top position
-          columns.forEach(col => col.sort((a, b) => a.top - b.top))
-
-          return (
-            <SwiperSlide key={spread.id} className="flex justify-center items-center p-[5vh_4vw] overflow-hidden">
-              <div className="flex justify-center items-stretch gap-[clamp(1.125rem,3vw,2.25rem)] h-[75vh] origin-center">
-                {columns.map((col, colIndex) => (
-                  <div
-                    key={colIndex}
-                    className={`flex flex-col gap-[clamp(1.125rem,3vw,2.25rem)] flex-shrink-0 h-full ${col.length > 1 ? 'multi' : ''}`}
-                  >
-                    {col.map((img) => {
-                      const url = imageUrls[img.imageId]
-                      const hasCrop = img.crop !== 'original'
-                      const aspectRatio = parseAspectRatio(img.crop)
-
-                      const imgStyle: React.CSSProperties = {
-                        objectPosition: img.cropPosition !== '50% 50%' ? img.cropPosition : undefined,
-                        transform: img.cropZoom !== 1 ? `scale(${img.cropZoom})` : undefined,
-                      }
-
-                      if (hasCrop) {
-                        const cropClass = `crop-${img.crop.replace(':', '-')}`
-                        return (
-                          <div
-                            key={img.imageId}
-                            className={`crop-wrapper overflow-hidden h-full flex-shrink-0 ${cropClass} ${col.length > 1 ? 'flex-1 h-auto min-h-0' : ''}`}
-                            style={{ aspectRatio: aspectRatio > 0 ? aspectRatio : undefined }}
-                          >
-                            <img
-                              src={url}
-                              alt=""
-                              loading="lazy"
-                              className="w-full h-full object-cover cursor-zoom-in"
-                              style={imgStyle}
-                              onClick={handleImageClick}
-                            />
-                          </div>
-                        )
-                      }
-
-                      return (
-                        <img
-                          key={img.imageId}
-                          src={url}
-                          alt=""
-                          loading="lazy"
-                          className={`h-full w-auto object-contain cursor-zoom-in ${col.length > 1 ? 'w-full h-auto' : ''}`}
-                          style={{
-                            ...imgStyle,
-                            aspectRatio: `${img.width} / ${img.height}`
-                          }}
-                          onClick={handleImageClick}
-                        />
-                      )
-                    })}
-                  </div>
-                ))}
-              </div>
-            </SwiperSlide>
-          )
-        })}
+        {photoSpreads.map((spread) => (
+          <SwiperSlide
+            key={spread.id}
+            className="!flex justify-center items-center overflow-hidden"
+            style={{ containerType: 'size' }}
+          >
+            <div
+              style={{
+                width: `min(98cqw, 96cqh * ${spreadRatio(spread)})`,
+                aspectRatio: spreadRatio(spread),
+              }}
+            >
+              <SpreadView
+                spread={spread}
+                images={project.images}
+                imageUrls={imageUrls}
+                onPhotoClick={handleImageClick}
+              />
+            </div>
+          </SwiperSlide>
+        ))}
 
         {/* Footer slide */}
         <SwiperSlide className="flex justify-center items-center border-t border-gray-200 text-gray-400 text-xs tracking-[0.2em]">
@@ -760,7 +658,7 @@ export function Preview() {
               transform: zoomScale > 1 || zoomPanX !== 0 || zoomPanY !== 0
                 ? `translate(${zoomPanX}px, ${zoomPanY}px) scale(${zoomScale})`
                 : lbCropStyles.transform,
-              transformOrigin: 'center',
+              transformOrigin: zoomScale > 1 ? 'center' : lbCropStyles.transformOrigin,
             }}
           />
         </figure>
@@ -797,13 +695,6 @@ export function Preview() {
         @media (max-width: 900px) and (orientation: portrait) {
           .rotate-prompt { display: flex !important; }
           .swiper, .page-number { display: none !important; }
-        }
-
-        @media (max-height: 500px) {
-          .slide-header h1 { font-size: 2rem; letter-spacing: 0.3em; margin-left: 0.3em; }
-          .slide-header .subtitle { font-size: 0.7rem; margin-top: 0.75rem; }
-          .page-content { gap: 0.5rem; }
-          .img-col { gap: 0.5rem; }
         }
       `}</style>
     </div>

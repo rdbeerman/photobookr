@@ -2,12 +2,13 @@ import { useCallback, useState } from 'react'
 import { ImagePlus, Trash2, X } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { storage } from '@/lib/storage'
+import { useImageUrls } from '@/lib/useImageUrls'
 import { cn, formatFileSize } from '@/lib/utils'
 import type { ImageAsset } from '@/types'
 
 export function PhotoLibrary() {
   const project = useProjectStore((s) => s.project)
-  const imageUrls = useProjectStore((s) => s.imageUrls)
+  const imageUrls = useImageUrls(useProjectStore((s) => Object.keys(s.project?.images ?? {}).join(',')).split(',').filter(Boolean))
   const addImage = useProjectStore((s) => s.addImage)
   const removeImage = useProjectStore((s) => s.removeImage)
   const selectedImageId = useProjectStore((s) => s.editor.selectedImageId)
@@ -30,7 +31,7 @@ export function PhotoLibrary() {
       try {
         for (const file of imageFiles) {
           const asset = await storage.uploadImage(file)
-          const url = await storage.getImageUrl(asset.id, 'thumbnail')
+          const url = await storage.getImageUrl(asset.id, 'optimized')
           addImage(asset, url)
         }
       } catch (error) {

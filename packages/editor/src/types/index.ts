@@ -33,43 +33,16 @@ export interface Spread {
 export interface Page {
   id: string
   type: 'fullcover' | 'emptypage' | 'normalpage'
-  layout: LayoutType
+  /** Arrangement id from lib/layout, or 'auto' */
+  layout: string
   images: ImagePlacement[]
   caption?: string
 }
 
-export type LayoutType =
-  | 'single'
-  | 'dual-horizontal'
-  | 'dual-vertical'
-  | 'triple-left'
-  | 'triple-right'
-  | 'quad'
-  | 'custom'
-
 export interface ImagePlacement {
   id: string
   imageId: string
-  position: Position
   crop: CropSettings
-  frame: FrameSettings
-}
-
-export interface FrameSettings {
-  borderWidth: number // px
-  borderColor: string
-  borderRadius: number // px
-  padding: number // px
-  backgroundColor: string
-  shadow: 'none' | 'sm' | 'md' | 'lg'
-}
-
-export interface Position {
-  left: number
-  top: number
-  width: number
-  height: number
-  zIndex: number
 }
 
 export interface CropSettings {
@@ -126,28 +99,12 @@ export interface ExportOptions {
   viewerStyle: 'scroll' | 'swipe'
 }
 
-// Layout template definitions
-export interface LayoutTemplate {
-  id: LayoutType
-  name: string
-  slots: LayoutSlot[]
-  preview: string // SVG preview
-}
-
-export interface LayoutSlot {
-  id: string
-  // Relative dimensions (0-1)
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
 // Editor state
 export interface EditorState {
   currentProjectId: string | null
   currentSpreadIndex: number
-  selectedImageId: string | null
+  selectedImageId: string | null // photo highlighted in the library
+  selectedPlacementId: string | null // photo selected on a page
   viewMode: 'edit' | 'preview'
   zoom: number
   isDragging: boolean
