@@ -13,7 +13,9 @@ import type { CropSettings, ImageAsset, Page, Spread } from '../types'
 export const PAGE_WIDTH = 2700
 export const PAGE_HEIGHT = 2050
 const MARGIN = 110
-const GAP = 80
+/** Space between photos on a page, unless the page sets its own */
+export const DEFAULT_GAP = 80
+export const MAX_GAP = 240
 
 export type LayoutNode = number | { dir: 'row' | 'col'; items: LayoutNode[] }
 
@@ -86,13 +88,13 @@ interface Shape {
   children: Shape[]
 }
 
-function solveShape(node: LayoutNode, ratios: number[]): Shape {
+function solveShape(node: LayoutNode, ratios: number[], gap: number): Shape {
   if (typeof node === 'number') {
     return { node, a: ratios[node] ?? 1, b: 0, children: [] }
   }
 
-  const children = node.items.map((child) => solveShape(child, ratios))
-  const gaps = GAP * (children.length - 1)
+  const children = node.items.map((child) => solveShape(child, ratios, gap))
+  const gaps = gap * (children.length - 1)
 
   if (node.dir === 'row') {
     return {
@@ -109,7 +111,15 @@ function solveShape(node: LayoutNode, ratios: number[]): Shape {
   return { node, a: 1 / inverse, b: (offset - gaps) / inverse, children }
 }
 
-function place(shape: Shape, x: number, y: number, width: number, height: number, out: Rect[]) {
+function place(
+  shape: Shape,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  gap: number,
+  out: Rect[]
+) {
   const { node, children } = shape
   if (typeof node === 'number') {
     out[node] = { x, y, width, height }
@@ -120,12 +130,12 @@ function place(shape: Shape, x: number, y: number, width: number, height: number
   for (const child of children) {
     if (node.dir === 'row') {
       const w = child.a * height + child.b
-      place(child, cursor, y, w, height, out)
-      cursor += w + GAP
+      place(child, cursor, y, w, height, gap, out)
+      cursor += w + gap
     } else {
       const h = (width - child.b) / child.a
-      place(child, x, cursor, width, h, out)
-      cursor += h + GAP
+      place(child, x, cursor, width, h, gap, out)
+      cursor += h + gap
     }
   }
 }
@@ -137,12 +147,17 @@ export function pageWidth(page: Pick<Page, 'type'>): number {
 const BOX_HEIGHT = PAGE_HEIGHT - MARGIN * 2
 
 /** Largest centered placement of `tree` on a page, in page units. */
-export function solveLayout(tree: LayoutNode, ratios: number[], page = PAGE_WIDTH): Rect[] {
-  const shape = solveShape(tree, ratios)
+export function solveLayout(
+  tree: LayoutNode,
+  ratios: number[],
+  page = PAGE_WIDTH,
+  gap = DEFAULT_GAP
+): Rect[] {
+  const shape = solveShape(tree, ratios, gap)
   const height = Math.min(BOX_HEIGHT, (page - MARGIN * 2 - shape.b) / shape.a)
   const width = shape.a * height + shape.b
   const out: Rect[] = []
-  place(shape, (page - width) / 2, (PAGE_HEIGHT - height) / 2, width, height, out)
+  place(shape, (page - width) / 2, (PAGE_HEIGHT - height) / 2, width, height, gap, out)
   return out
 }
 
@@ -154,7 +169,10 @@ function score(rects: Rect[]): number {
   return total * (0.5 + (0.5 * Math.min(...areas)) / Math.max(...areas))
 }
 
-/** The chosen arrangement, or the best fitting one when set to 'auto'. */
+/**
+ * The chosen arrangement, or the best fitting one when set to 'auto'. 'auto'
+ * ignores the page's spacing, so photos don't jump around while it is adjusted.
+ */
 export function pickArrangement(
   layout: string,
   ratios: number[],
@@ -181,7 +199,12 @@ export function pickArrangement(
  * Ratios that make `tree` cover the whole page area, keeping the photos'
  * relative sizes. Used by "Fill page".
  */
-export function fillRatios(tree: LayoutNode, ratios: number[], page = PAGE_WIDTH): number[] {
+export function fillRatios(
+  tree: LayoutNode,
+  ratios: number[],
+  page = PAGE_WIDTH,
+  gap = DEFAULT_GAP
+): number[] {
   const boxWidth = page - MARGIN * 2
   const out = [...ratios]
 
@@ -194,7 +217,7 @@ export function fillRatios(tree: LayoutNode, ratios: number[], page = PAGE_WIDTH
     const isRow = node.dir === 'row'
     const natural = children.map((c) => (isRow ? c.a * naturalH + c.b : (naturalW - c.b) / c.a))
     const sum = natural.reduce((s, v) => s + v, 0)
-    const available = (isRow ? width : height) - GAP * (children.length - 1)
+    const available = (isRow ? width : height) - gap * (children.length - 1)
     children.forEach((child, i) => {
       const size = natural[i]!
       const share = (available * size) / sum
@@ -203,7 +226,7 @@ export function fillRatios(tree: LayoutNode, ratios: number[], page = PAGE_WIDTH
     })
   }
 
-  const shape = solveShape(tree, ratios)
+  const shape = solveShape(tree, ratios, gap)
   const h = Math.min(BOX_HEIGHT, (boxWidth - shape.b) / shape.a)
   allocate(shape, boxWidth, BOX_HEIGHT, shape.a * h + shape.b, h)
   return out
@@ -228,7 +251,7 @@ export function layoutPage(page: Page, images: Record<string, ImageAsset>) {
     arrangement?.id === BLEED
       ? [{ x: 0, y: 0, width, height: PAGE_HEIGHT }]
       : arrangement
-        ? solveLayout(arrangement.tree, ratios, width)
+        ? solveLayout(arrangement.tree, ratios, width, page.gap)
         : []
   return {
     arrangement,

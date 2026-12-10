@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react'
-import { ImagePlus, Trash2, Wand2, X } from 'lucide-react'
+import { ImagePlus, PanelLeftClose, PanelLeftOpen, Trash2, Wand2, X } from 'lucide-react'
 import { unusedImages, useProjectStore } from '@/store'
 import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { cn, formatFileSize } from '@/lib/utils'
 import type { ImageAsset } from '@/types'
+
+const COLLAPSED_KEY = 'photobookr-library-collapsed'
 
 export function PhotoLibrary() {
   const project = useProjectStore((s) => s.project)
@@ -19,6 +21,15 @@ export function PhotoLibrary() {
 
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem(COLLAPSED_KEY) === 'true'
+  )
+
+  const toggleCollapsed = () => {
+    localStorage.setItem(COLLAPSED_KEY, String(!collapsed))
+    setCollapsed(!collapsed)
+  }
 
   const images = project?.images ? Object.values(project.images) : []
 
@@ -67,11 +78,38 @@ export function PhotoLibrary() {
     e.dataTransfer.effectAllowed = 'copy'
   }
 
+  if (collapsed) {
+    return (
+      <aside className="w-12 border-r border-border flex flex-col items-center flex-shrink-0 py-3">
+        <button
+          onClick={toggleCollapsed}
+          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          title="Show photos"
+          aria-label="Show photos"
+          aria-expanded={false}
+        >
+          <PanelLeftOpen className="w-4 h-4" />
+        </button>
+      </aside>
+    )
+  }
+
   return (
     <aside className="w-64 border-r border-border flex flex-col flex-shrink-0">
       {/* Header */}
       <div className="p-4 border-b border-border flex items-center justify-between">
-        <h2 className="font-medium text-sm">Photos</h2>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggleCollapsed}
+            className="p-1.5 -ml-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            title="Hide photos"
+            aria-label="Hide photos"
+            aria-expanded={true}
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
+          <h2 className="font-medium text-sm">Photos</h2>
+        </div>
         <label
           className={cn(
             'p-1.5 rounded-md cursor-pointer',

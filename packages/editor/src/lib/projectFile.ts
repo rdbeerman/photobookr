@@ -3,6 +3,7 @@
 
 import { storage } from './storage'
 import { generateId } from './utils'
+import { MAX_GAP } from './layout'
 import type { ImageAsset, ImageVariant, Page, Project, Spread } from '@/types'
 
 export const PROJECT_EXTENSION = '.photobookr'
@@ -97,6 +98,10 @@ function parseProject(input: unknown): Project {
       id: match(p.id, ID, generateId()),
       type: oneOf(p.type, ['fullcover', 'emptypage', 'normalpage', 'widepage'], 'normalpage'),
       layout: match(p.layout, /^[a-z-]{1,20}$/, 'auto'),
+      gap:
+        typeof p.gap === 'number' && Number.isFinite(p.gap)
+          ? Math.max(0, Math.min(MAX_GAP, p.gap))
+          : undefined,
       images: list(p.images).flatMap((input) => {
         const i = object(input)
         const crop = object(i.crop)

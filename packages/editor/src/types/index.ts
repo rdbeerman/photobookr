@@ -41,6 +41,8 @@ export interface Page {
   /** Arrangement id from lib/layout, or 'auto' */
   layout: string
   images: ImagePlacement[]
+  /** Space between photos in page units; the default when unset */
+  gap?: number
   caption?: string
 }
 

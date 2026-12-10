@@ -4,6 +4,8 @@ import { useProjectStore } from '@/store'
 import { cn } from '@/lib/utils'
 import {
   BLEED,
+  DEFAULT_GAP,
+  MAX_GAP,
   PAGE_HEIGHT,
   fillRatios,
   getArrangements,
@@ -301,7 +303,7 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
     setPageRatios(
       spreadId,
       page.id,
-      fillRatios(arrangement.tree, ratios, width).map((r) => `${Math.round(r * 10000) / 10000}:1`)
+      fillRatios(arrangement.tree, ratios, width, page.gap).map((r) => `${Math.round(r * 10000) / 10000}:1`)
     )
 
   return (
@@ -324,7 +326,7 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
                 {option.id === BLEED ? (
                   <rect width={width} height={PAGE_HEIGHT} className="fill-muted-foreground" />
                 ) : (
-                  solveLayout(option.tree, ratios, width).map((r, i) => (
+                  solveLayout(option.tree, ratios, width, page.gap).map((r, i) => (
                     <rect key={i} {...r} rx="40" className="fill-muted-foreground" />
                   ))
                 )}
@@ -333,6 +335,8 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
           ))}
         </div>
       )}
+
+      {page.images.length > 1 && <GapSlider spreadId={spreadId} page={page} />}
 
       <div className="flex gap-1.5">
         {options.length > 1 && (
@@ -364,5 +368,45 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
         </button>
       )}
     </section>
+  )
+}
+
+/** Where the default sits along the slider, allowing for the 16px thumb */
+const DEFAULT_MARK = `calc(8px + (100% - 16px) * ${DEFAULT_GAP / MAX_GAP})`
+
+function GapSlider({ spreadId, page }: { spreadId: string; page: Page }) {
+  const setPageGap = useProjectStore((s) => s.setPageGap)
+  const gap = page.gap ?? DEFAULT_GAP
+  const id = `gap-${page.id}`
+
+  return (
+    <div className="my-4">
+      <div className="flex items-center justify-between mb-2">
+        <label htmlFor={id} className="text-xs text-muted-foreground">Spacing</label>
+        <span className="text-xs tabular-nums">{gap}</span>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min="0"
+        max={MAX_GAP}
+        step="10"
+        value={gap}
+        onChange={(e) => setPageGap(spreadId, page.id, Number(e.target.value))}
+        className="block w-full accent-foreground"
+      />
+      <div className="relative h-6">
+        <button
+          onClick={() => setPageGap(spreadId, page.id, DEFAULT_GAP)}
+          disabled={gap === DEFAULT_GAP}
+          title="Reset to default spacing"
+          className="absolute -translate-x-1/2 flex flex-col items-center text-xs text-muted-foreground enabled:hover:text-foreground"
+          style={{ left: DEFAULT_MARK }}
+        >
+          <span className="w-px h-1.5 bg-muted-foreground" />
+          <span className="whitespace-nowrap">Default {DEFAULT_GAP}</span>
+        </button>
+      </div>
+    </div>
   )
 }

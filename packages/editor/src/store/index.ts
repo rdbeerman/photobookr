@@ -12,7 +12,7 @@ import type {
   CropSettings,
 } from '@/types'
 import { generateId } from '@/lib/utils'
-import { photoRatio } from '@/lib/layout'
+import { DEFAULT_GAP, photoRatio } from '@/lib/layout'
 import { arrangeSpreads, sortPhotos } from '@/lib/autoArrange'
 
 const HISTORY_LIMIT = 100
@@ -53,6 +53,7 @@ interface ProjectStore {
 
   // Actions - Pages
   updatePageLayout: (spreadId: string, pageId: string, layout: string) => void
+  setPageGap: (spreadId: string, pageId: string, gap: number) => void
 
   // Actions - Images
   /**
@@ -323,6 +324,20 @@ export const useProjectStore = create<ProjectStore>()(
               page.layout = layout
               state.project.updatedAt = new Date().toISOString()
             }
+          }
+        })
+      },
+
+      setPageGap: (spreadId, pageId, gap) => {
+        // Dragging the slider undoes as one step
+        coalesceKey = `gap:${pageId}`
+        set((state) => {
+          const spread = state.project?.spreads.find(s => s.id === spreadId)
+          const page = spread?.pages.find(p => p.id === pageId)
+          const next = gap === DEFAULT_GAP ? undefined : gap
+          if (state.project && page && page.gap !== next) {
+            page.gap = next
+            state.project.updatedAt = new Date().toISOString()
           }
         })
       },
