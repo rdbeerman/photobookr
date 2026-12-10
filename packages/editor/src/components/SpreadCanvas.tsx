@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { ImageIcon, Trash2 } from 'lucide-react'
 import { useProjectStore } from '@/store'
-import { storage } from '@/lib/storage'
+import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { cn } from '@/lib/utils'
 import { cropStyle, layoutPage, parsePosition, spreadRatio } from '@/lib/layout'
 import { useImageUrls } from '@/lib/useImageUrls'
@@ -15,7 +15,7 @@ export function SpreadCanvas() {
   const project = useProjectStore((s) => s.project)
   const currentSpreadIndex = useProjectStore((s) => s.editor.currentSpreadIndex)
   const setSelectedPlacement = useProjectStore((s) => s.setSelectedPlacement)
-  const addImage = useProjectStore((s) => s.addImage)
+  const addImages = useProjectStore((s) => s.addImages)
   const addImageToPage = useProjectStore((s) => s.addImageToPage)
 
   const spread = project?.spreads[currentSpreadIndex]
@@ -39,26 +39,19 @@ export function SpreadCanvas() {
         return
       }
 
-      const files = Array.from(e.dataTransfer.files).filter((f) =>
-        f.type.startsWith('image/')
-      )
+      const files = await droppedFiles(e.dataTransfer)
       if (files.length === 0) return
 
       setIsUploading(true)
       try {
-        for (const file of files) {
-          const asset = await storage.uploadImage(file)
-          addImage(asset, await storage.getImageUrl(asset.id, 'optimized'))
-          addImageToPage(spread.id, pageId, asset.id)
-        }
-      } catch (error) {
-        console.error('Upload failed:', error)
-        alert('Failed to upload some images')
+        const { added, failed } = await importPhotos(files, () => {})
+        addImages(added, { spreadId: spread.id, pageId })
+        if (failed.length) alert(`Could not import:\n${failed.join('\n')}`)
       } finally {
         setIsUploading(false)
       }
     },
-    [spread, addImageToPage, addImage]
+    [spread, addImageToPage, addImages]
   )
 
   if (!project || !spread) {

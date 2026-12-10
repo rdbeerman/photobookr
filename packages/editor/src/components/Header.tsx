@@ -1,11 +1,27 @@
-import { Download, Eye, Settings, Undo2, Redo2 } from 'lucide-react'
+import { useRef } from 'react'
+import { Download, Eye, FilePlus, FolderOpen, Save, Undo2, Redo2 } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { storage } from '@/lib/storage'
-import { cn } from '@/lib/utils'
+import { cn, downloadBlob, slugify } from '@/lib/utils'
+import { PROJECT_EXTENSION } from '@/lib/projectFile'
+import { confirmDiscard, openProjectFile, saveProjectToFile } from '@/lib/projectActions'
+
+const iconButton = cn(
+  'p-2 rounded-lg',
+  'text-muted-foreground hover:text-foreground hover:bg-muted',
+  'transition-colors disabled:opacity-30 disabled:hover:bg-transparent'
+)
 
 export function Header() {
   const project = useProjectStore((s) => s.project)
   const setViewMode = useProjectStore((s) => s.setViewMode)
+  const canUndo = useProjectStore((s) => s.past.length > 0)
+  const canRedo = useProjectStore((s) => s.future.length > 0)
+  const undo = useProjectStore((s) => s.undo)
+  const redo = useProjectStore((s) => s.redo)
+  const closeProject = useProjectStore((s) => s.closeProject)
+  const isUnsaved = useProjectStore((s) => s.project?.updatedAt !== s.savedAt)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const handleExport = async () => {
     if (!project) return
@@ -18,15 +34,7 @@ export function Header() {
         viewerStyle: 'scroll',
       })
 
-      // Download the ZIP
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${project.meta.title.toLowerCase().replace(/\s+/g, '-')}.zip`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+      downloadBlob(blob, `${slugify(project.meta.title)}.zip`)
     } catch (error) {
       console.error('Export failed:', error)
       alert('Export failed. Please try again.')
@@ -46,32 +54,53 @@ export function Header() {
 
       {/* Center: Undo/Redo */}
       <div className="flex items-center gap-1">
-        <button
-          className={cn(
-            'p-2 rounded-lg',
-            'text-muted-foreground hover:text-foreground hover:bg-muted',
-            'transition-colors disabled:opacity-30'
-          )}
-          disabled
-          title="Undo"
-        >
+        <button className={iconButton} onClick={undo} disabled={!canUndo} title="Undo (⌘Z)" aria-label="Undo">
           <Undo2 className="w-4 h-4" />
         </button>
-        <button
-          className={cn(
-            'p-2 rounded-lg',
-            'text-muted-foreground hover:text-foreground hover:bg-muted',
-            'transition-colors disabled:opacity-30'
-          )}
-          disabled
-          title="Redo"
-        >
+        <button className={iconButton} onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)" aria-label="Redo">
           <Redo2 className="w-4 h-4" />
         </button>
       </div>
 
       {/* Right: Actions */}
       <div className="flex items-center gap-2">
+        <button
+          className={iconButton}
+          onClick={() => confirmDiscard() && closeProject()}
+          title="New photobook"
+          aria-label="New photobook"
+        >
+          <FilePlus className="w-4 h-4" />
+        </button>
+        <button
+          className={iconButton}
+          onClick={() => confirmDiscard() && fileInput.current?.click()}
+          title="Open project file"
+          aria-label="Open project file"
+        >
+          <FolderOpen className="w-4 h-4" />
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept={PROJECT_EXTENSION}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) openProjectFile(file)
+            e.target.value = ''
+          }}
+        />
+        <button
+          className={cn(iconButton, 'relative')}
+          onClick={saveProjectToFile}
+          title={isUnsaved ? 'Save project file (⌘S) — unsaved changes' : 'Save project file (⌘S)'}
+          aria-label="Save project file"
+        >
+          <Save className="w-4 h-4" />
+          {isUnsaved && <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-blue-500" />}
+        </button>
+
         <button
           onClick={() => setViewMode('preview')}
           className={cn(
@@ -95,17 +124,6 @@ export function Header() {
         >
           <Download className="w-4 h-4" />
           Export
-        </button>
-
-        <button
-          className={cn(
-            'p-2 rounded-lg',
-            'text-muted-foreground hover:text-foreground hover:bg-muted',
-            'transition-colors'
-          )}
-          title="Settings"
-        >
-          <Settings className="w-4 h-4" />
         </button>
       </div>
     </header>

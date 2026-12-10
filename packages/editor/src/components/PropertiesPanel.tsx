@@ -3,11 +3,12 @@ import { Maximize2, RotateCcw, Shuffle, Trash2 } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { cn } from '@/lib/utils'
 import {
+  BLEED,
   PAGE_HEIGHT,
-  PAGE_WIDTH,
   fillRatios,
   getArrangements,
   layoutPage,
+  pageWidth,
   parseRatio,
   solveLayout,
 } from '@/lib/layout'
@@ -30,6 +31,7 @@ const idleClass = 'border-border hover:border-muted-foreground'
 export function PropertiesPanel() {
   const spread = useProjectStore((s) => s.project?.spreads[s.editor.currentSpreadIndex])
   const selectedId = useProjectStore((s) => s.editor.selectedPlacementId)
+  const toggleWideSpread = useProjectStore((s) => s.toggleWideSpread)
 
   if (!spread) return null
 
@@ -37,8 +39,15 @@ export function PropertiesPanel() {
   const placement = selectedPage?.images.find((i) => i.id === selectedId)
   const pages = selectedPage ? [selectedPage] : spread.pages.filter((p) => p.images.length > 0)
 
+  const isWide = spread.pages[0]?.type === 'widepage'
   const pageName = (page: Page) =>
-    spread.pages.length < 2 ? 'Cover' : page === spread.pages[0] ? 'Left page' : 'Right page'
+    spread.type === 'cover'
+      ? 'Cover'
+      : isWide
+        ? 'Whole spread'
+        : page === spread.pages[0]
+          ? 'Left page'
+          : 'Right page'
 
   return (
     <aside className="w-64 border-l border-border flex flex-col flex-shrink-0">
@@ -49,12 +58,30 @@ export function PropertiesPanel() {
             spreadId={spread.id}
             pageId={selectedPage.id}
             placement={placement}
+            isBleed={
+              selectedPage.images.length === 1 && selectedPage.layout === BLEED
+            }
           />
         )}
 
         {pages.map((page) => (
           <PageSettings key={page.id} spreadId={spread.id} page={page} title={pageName(page)} />
         ))}
+
+        {spread.type !== 'cover' && (
+          <label className="flex items-start gap-2 text-xs cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isWide}
+              onChange={() => toggleWideSpread(spread.id)}
+              className="mt-0.5 accent-foreground"
+            />
+            <span>
+              Join into one wide page
+              <span className="block text-muted-foreground">So a photo can span both pages</span>
+            </span>
+          </label>
+        )}
 
         {pages.length === 0 && (
           <p className="text-sm text-muted-foreground text-center py-8">
@@ -78,10 +105,12 @@ function PhotoSettings({
   spreadId,
   pageId,
   placement,
+  isBleed,
 }: {
   spreadId: string
   pageId: string
   placement: ImagePlacement
+  isBleed: boolean
 }) {
   const updateImageCrop = useProjectStore((s) => s.updateImageCrop)
   const removeImageFromPage = useProjectStore((s) => s.removeImageFromPage)
@@ -96,7 +125,13 @@ function PhotoSettings({
     <section>
       <SectionTitle>Photo</SectionTitle>
 
-      <div className="grid grid-cols-4 gap-1.5">
+      {isBleed && (
+        <p className="text-xs text-muted-foreground">
+          Full bleed: the page sets the shape. Pick another arrangement to choose a ratio.
+        </p>
+      )}
+
+      <div className={cn('grid grid-cols-4 gap-1.5', isBleed && 'hidden')}>
         {RATIOS.map(({ value, label }) => (
           <button
             key={value}
@@ -124,7 +159,7 @@ function PhotoSettings({
         </button>
       </div>
 
-      {(showCustom || isCustom) && (
+      {!isBleed && (showCustom || isCustom) && (
         <CustomRatio
           key={aspectRatio}
           value={aspectRatio}
@@ -227,6 +262,8 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
   const { arrangement, ratios } = layoutPage(page, images)
   const options = getArrangements(page.images.length)
   if (!arrangement) return null
+  const width = pageWidth(page)
+  const isBleed = arrangement.id === BLEED
 
   const shuffle = () => {
     const next = options[(options.findIndex((o) => o.id === arrangement.id) + 1) % options.length]!
@@ -237,7 +274,7 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
     setPageRatios(
       spreadId,
       page.id,
-      fillRatios(arrangement.tree, ratios).map((r) => `${Math.round(r * 10000) / 10000}:1`)
+      fillRatios(arrangement.tree, ratios, width).map((r) => `${Math.round(r * 10000) / 10000}:1`)
     )
 
   return (
@@ -256,10 +293,14 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
               className={cn(buttonClass, 'p-1.5', arrangement.id === option.id ? activeClass : idleClass)}
             >
               {/* A true miniature: drawn with this page's own photo shapes */}
-              <svg viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`} className="w-full">
-                {solveLayout(option.tree, ratios).map((r, i) => (
-                  <rect key={i} {...r} rx="40" className="fill-muted-foreground" />
-                ))}
+              <svg viewBox={`0 0 ${width} ${PAGE_HEIGHT}`} className="w-full">
+                {option.id === BLEED ? (
+                  <rect width={width} height={PAGE_HEIGHT} className="fill-muted-foreground" />
+                ) : (
+                  solveLayout(option.tree, ratios, width).map((r, i) => (
+                    <rect key={i} {...r} rx="40" className="fill-muted-foreground" />
+                  ))
+                )}
               </svg>
             </button>
           ))}
@@ -278,8 +319,9 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
         )}
         <button
           onClick={fill}
+          disabled={isBleed}
           title="Adjust the crops so the photos cover the whole page"
-          className={cn(buttonClass, idleClass, 'flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs')}
+          className={cn(buttonClass, idleClass, 'flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs disabled:opacity-40')}
         >
           <Maximize2 className="w-3 h-3" />
           Fill page

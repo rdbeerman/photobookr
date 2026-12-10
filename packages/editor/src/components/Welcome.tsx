@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { BookOpen, FolderOpen, Plus } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { cn } from '@/lib/utils'
+import { PROJECT_EXTENSION } from '@/lib/projectFile'
+import { openProjectFile } from '@/lib/projectActions'
 
 export function Welcome() {
   const [title, setTitle] = useState('')
   const [showForm, setShowForm] = useState(false)
   const createProject = useProjectStore((s) => s.createProject)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const handleCreate = () => {
     if (title.trim()) {
@@ -34,6 +37,18 @@ export function Welcome() {
           </p>
         </div>
 
+        <input
+          ref={fileInput}
+          type="file"
+          accept={PROJECT_EXTENSION}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) openProjectFile(file)
+            e.target.value = ''
+          }}
+        />
+
         {/* Actions */}
         <div className="space-y-3">
           {!showForm ? (
@@ -58,10 +73,7 @@ export function Welcome() {
               </button>
 
               <button
-                onClick={() => {
-                  // TODO: Implement file picker
-                  alert('Open project functionality coming soon')
-                }}
+                onClick={() => fileInput.current?.click()}
                 className={cn(
                   'w-full flex items-center gap-4 p-4 rounded-xl',
                   'border border-border hover:border-foreground/20',
@@ -74,7 +86,7 @@ export function Welcome() {
                 <div>
                   <div className="font-medium">Open Project</div>
                   <div className="text-sm text-muted-foreground">
-                    Load a .photobookr.json file
+                    Load a {PROJECT_EXTENSION} file
                   </div>
                 </div>
               </button>

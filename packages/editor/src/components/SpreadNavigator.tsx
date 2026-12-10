@@ -31,19 +31,9 @@ export function SpreadNavigator() {
     }
   }
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowLeft') {
-      handlePrev()
-    } else if (e.key === 'ArrowRight') {
-      handleNext()
-    }
-  }
-
   return (
     <div
       className="h-28 border-t border-border flex items-center px-4 gap-3 flex-shrink-0 bg-background"
-      onKeyDown={handleKeyDown}
-      tabIndex={0}
     >
       {/* Prev button */}
       <button
@@ -77,7 +67,7 @@ export function SpreadNavigator() {
                 }
               }}
               className={cn(
-                'relative flex-shrink-0 rounded-md overflow-hidden cursor-pointer',
+                'group relative flex-shrink-0 rounded-md overflow-hidden cursor-pointer',
                 'border-2 transition-all',
                 isActive
                   ? 'border-foreground ring-2 ring-foreground/20'
@@ -105,7 +95,7 @@ export function SpreadNavigator() {
               </div>
 
               {/* Delete button (not for cover) */}
-              {index > 0 && isActive && (
+              {index > 0 && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation()
@@ -113,13 +103,9 @@ export function SpreadNavigator() {
                       removeSpread(spread.id)
                     }
                   }}
-                  className={cn(
-                    'absolute top-0.5 right-0.5',
-                    'p-0.5 rounded bg-red-500/80 hover:bg-red-500',
-                    'text-white transition-colors'
-                  )}
+                  className="absolute top-1 right-1 p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>

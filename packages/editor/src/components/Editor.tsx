@@ -1,4 +1,5 @@
 import { useProjectStore } from '@/store'
+import { useShortcuts } from '@/lib/useShortcuts'
 import { Header } from './Header'
 import { PhotoLibrary } from './PhotoLibrary'
 import { SpreadCanvas } from './SpreadCanvas'
@@ -8,6 +9,8 @@ import { Preview } from './Preview'
 
 export function Editor() {
   const viewMode = useProjectStore((s) => s.editor.viewMode)
+
+  useShortcuts(viewMode === 'edit')
 
   if (viewMode === 'preview') {
     return <Preview />

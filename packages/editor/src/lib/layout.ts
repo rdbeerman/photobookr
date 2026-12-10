@@ -23,6 +23,9 @@ export interface Arrangement {
   tree: LayoutNode
 }
 
+/** One photo covering its whole page, edge to edge. Never picked automatically. */
+export const BLEED = 'bleed'
+
 export interface Rect {
   x: number
   y: number
@@ -36,7 +39,12 @@ const col = (...items: LayoutNode[]): LayoutNode => ({ dir: 'col', items })
 /** All arrangements available for a page holding `count` photos. */
 export function getArrangements(count: number): Arrangement[] {
   if (count <= 0) return []
-  if (count === 1) return [{ id: 'single', label: 'Single', tree: 0 }]
+  if (count === 1) {
+    return [
+      { id: 'single', label: 'Single', tree: 0 },
+      { id: BLEED, label: 'Full bleed', tree: 0 },
+    ]
+  }
 
   const all = Array.from({ length: count }, (_, i) => i)
   const rest = all.slice(1)
@@ -122,16 +130,19 @@ function place(shape: Shape, x: number, y: number, width: number, height: number
   }
 }
 
-const BOX_WIDTH = PAGE_WIDTH - MARGIN * 2
+export function pageWidth(page: Pick<Page, 'type'>): number {
+  return page.type === 'widepage' ? PAGE_WIDTH * 2 : PAGE_WIDTH
+}
+
 const BOX_HEIGHT = PAGE_HEIGHT - MARGIN * 2
 
 /** Largest centered placement of `tree` on a page, in page units. */
-export function solveLayout(tree: LayoutNode, ratios: number[]): Rect[] {
+export function solveLayout(tree: LayoutNode, ratios: number[], page = PAGE_WIDTH): Rect[] {
   const shape = solveShape(tree, ratios)
-  const height = Math.min(BOX_HEIGHT, (BOX_WIDTH - shape.b) / shape.a)
+  const height = Math.min(BOX_HEIGHT, (page - MARGIN * 2 - shape.b) / shape.a)
   const width = shape.a * height + shape.b
   const out: Rect[] = []
-  place(shape, (PAGE_WIDTH - width) / 2, (PAGE_HEIGHT - height) / 2, width, height, out)
+  place(shape, (page - width) / 2, (PAGE_HEIGHT - height) / 2, width, height, out)
   return out
 }
 
@@ -144,7 +155,11 @@ function score(rects: Rect[]): number {
 }
 
 /** The chosen arrangement, or the best fitting one when set to 'auto'. */
-export function pickArrangement(layout: string, ratios: number[]): Arrangement | undefined {
+export function pickArrangement(
+  layout: string,
+  ratios: number[],
+  page = PAGE_WIDTH
+): Arrangement | undefined {
   const options = getArrangements(ratios.length)
   const chosen = options.find((o) => o.id === layout)
   if (chosen) return chosen
@@ -152,7 +167,8 @@ export function pickArrangement(layout: string, ratios: number[]): Arrangement |
   let best = options[0]
   let bestScore = -Infinity
   for (const option of options) {
-    const s = score(solveLayout(option.tree, ratios))
+    if (option.id === BLEED) continue
+    const s = score(solveLayout(option.tree, ratios, page))
     if (s > bestScore) {
       best = option
       bestScore = s
@@ -165,7 +181,8 @@ export function pickArrangement(layout: string, ratios: number[]): Arrangement |
  * Ratios that make `tree` cover the whole page area, keeping the photos'
  * relative sizes. Used by "Fill page".
  */
-export function fillRatios(tree: LayoutNode, ratios: number[]): number[] {
+export function fillRatios(tree: LayoutNode, ratios: number[], page = PAGE_WIDTH): number[] {
+  const boxWidth = page - MARGIN * 2
   const out = [...ratios]
 
   const allocate = (shape: Shape, width: number, height: number, naturalW: number, naturalH: number) => {
@@ -187,8 +204,8 @@ export function fillRatios(tree: LayoutNode, ratios: number[]): number[] {
   }
 
   const shape = solveShape(tree, ratios)
-  const h = Math.min(BOX_HEIGHT, (BOX_WIDTH - shape.b) / shape.a)
-  allocate(shape, BOX_WIDTH, BOX_HEIGHT, shape.a * h + shape.b, h)
+  const h = Math.min(BOX_HEIGHT, (boxWidth - shape.b) / shape.a)
+  allocate(shape, boxWidth, BOX_HEIGHT, shape.a * h + shape.b, h)
   return out
 }
 
@@ -205,8 +222,14 @@ export function photoRatio(crop: CropSettings, asset?: Pick<ImageAsset, 'width' 
 
 export function layoutPage(page: Page, images: Record<string, ImageAsset>) {
   const ratios = page.images.map((p) => photoRatio(p.crop, images[p.imageId]))
-  const arrangement = pickArrangement(page.layout, ratios)
-  const rects = arrangement ? solveLayout(arrangement.tree, ratios) : []
+  const width = pageWidth(page)
+  const arrangement = pickArrangement(page.layout, ratios, width)
+  const rects =
+    arrangement?.id === BLEED
+      ? [{ x: 0, y: 0, width, height: PAGE_HEIGHT }]
+      : arrangement
+        ? solveLayout(arrangement.tree, ratios, width)
+        : []
   return {
     arrangement,
     ratios,
@@ -215,9 +238,9 @@ export function layoutPage(page: Page, images: Record<string, ImageAsset>) {
       const r = rects[i]!
       return {
         placement,
-        left: (r.x / PAGE_WIDTH) * 100,
+        left: (r.x / width) * 100,
         top: (r.y / PAGE_HEIGHT) * 100,
-        width: (r.width / PAGE_WIDTH) * 100,
+        width: (r.width / width) * 100,
         height: (r.height / PAGE_HEIGHT) * 100,
       }
     }),
@@ -225,7 +248,7 @@ export function layoutPage(page: Page, images: Record<string, ImageAsset>) {
 }
 
 export function spreadRatio(spread: Spread): number {
-  return (PAGE_WIDTH * spread.pages.length) / PAGE_HEIGHT
+  return spread.pages.reduce((sum, page) => sum + pageWidth(page), 0) / PAGE_HEIGHT
 }
 
 export function parsePosition(position: string): { x: number; y: number } {

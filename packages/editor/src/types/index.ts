@@ -32,7 +32,8 @@ export interface Spread {
 
 export interface Page {
   id: string
-  type: 'fullcover' | 'emptypage' | 'normalpage'
+  /** A 'widepage' is a single page covering the whole spread */
+  type: 'fullcover' | 'emptypage' | 'normalpage' | 'widepage'
   /** Arrangement id from lib/layout, or 'auto' */
   layout: string
   images: ImagePlacement[]
@@ -70,6 +71,8 @@ export interface ImageAsset {
   size: number
   type: string
   hash?: string
+  /** EXIF capture time, "YYYY:MM:DD HH:MM:SS" */
+  takenAt?: string
   // Blob URLs are transient, stored separately
 }
 

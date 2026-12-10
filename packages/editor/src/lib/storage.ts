@@ -1,7 +1,8 @@
 import { get, set, del, keys, createStore } from 'idb-keyval'
-import type { ImageAsset, Project, ExportOptions, StorageAdapter } from '@/types'
+import type { ImageAsset, ImageVariant, Project, ExportOptions, StorageAdapter } from '@/types'
 import { generateId, hashFile } from './utils'
 import { generateViewerHtml } from './viewer'
+import { readCaptureTime } from './exif'
 
 // Create a custom store for images (separate from default)
 const imageStore = createStore('photobookr-images', 'images')
@@ -129,9 +130,19 @@ export class LocalStorageAdapter implements StorageAdapter {
       size: file.size,
       type: file.type,
       hash,
+      takenAt: await readCaptureTime(file),
     }
 
     return asset
+  }
+
+  /** The stored files behind an image, for writing project files. */
+  async getImageBlob(imageId: string, variant: ImageVariant): Promise<Blob | undefined> {
+    return get<Blob>(`${imageId}-${variant}`, imageStore)
+  }
+
+  async putImageBlob(imageId: string, variant: ImageVariant, blob: Blob): Promise<void> {
+    await set(`${imageId}-${variant}`, blob, imageStore)
   }
 
   async getImageUrl(imageId: string, variant: 'original' | 'optimized' | 'thumbnail' = 'optimized'): Promise<string> {
