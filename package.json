@@ -1,0 +1,25 @@
+{
+  "name": "photobookr",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Create beautiful digital photobook webapps",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/photobookr"
+  },
+  "license": "MIT",
+  "scripts": {
+    "dev": "pnpm --filter @photobookr/editor dev",
+    "build": "pnpm --filter @photobookr/editor build",
+    "preview": "pnpm --filter @photobookr/editor preview",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  },
+  "packageManager": "pnpm@9.12.0",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
