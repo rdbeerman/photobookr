@@ -7,6 +7,7 @@ import { useProjectStore } from '@/store'
 import { spreadRatio } from '@/lib/layout'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { SpreadView } from './SpreadView'
+import { TitlePage } from './TitlePage'
 
 // Constants for lightbox animations
 const LB_EASE = 'cubic-bezier(.22, .8, .28, 1)'
@@ -502,9 +503,9 @@ export function Preview() {
 
   if (!project) return null
 
-  // Every spread with photos, cover included
-  const photoSpreads = project.spreads.filter((s) => s.pages.some((p) => p.images.length > 0))
-  const totalSlides = photoSpreads.length + 2 // header + footer
+  const hasPhotos = (s: (typeof project.spreads)[number]) => s.pages.some((p) => p.images.length > 0)
+  const cover = project.spreads.find((s) => s.type === 'cover')
+  const photoSpreads = project.spreads.filter((s) => s.type !== 'cover' && hasPhotos(s))
 
   return (
     <div
@@ -535,27 +536,20 @@ export function Preview() {
         onSwiper={(swiper) => { swiperRef.current = swiper }}
         onSlideChange={(swiper) => setCurrentIndex(swiper.activeIndex)}
       >
-        {/* Header slide */}
-        <SwiperSlide className="flex flex-col justify-center items-center p-[5vh_4vw] border-b border-gray-200">
-          <h1
-            className="text-6xl tracking-[0.5em] ml-[0.5em] uppercase"
-            style={{ fontWeight: project.theme.fontWeight }}
-          >
-            {project.meta.title}
-          </h1>
-          {project.meta.subtitle && (
-            <p className="text-sm font-light tracking-[0.15em] text-gray-600 mt-6">
-              {project.meta.subtitle}
-            </p>
-          )}
-          {project.meta.authors && (
-            <p className="text-sm font-light tracking-[0.15em] text-gray-600 mt-3">
-              {project.meta.authors}
-            </p>
-          )}
-          <div className="absolute bottom-12 text-xs tracking-[0.2em] text-gray-400 uppercase">
-            Scroll to explore
-          </div>
+        {/* Title page */}
+        <SwiperSlide className="border-b border-[#eee]">
+          <TitlePage
+            fullScreen
+            meta={project.meta}
+            photo={cover && hasPhotos(cover) && (
+              <SpreadView
+                spread={cover}
+                images={project.images}
+                imageUrls={imageUrls}
+                onPhotoClick={handleImageClick}
+              />
+            )}
+          />
         </SwiperSlide>
 
         {/* Photo spreads */}
@@ -582,9 +576,11 @@ export function Preview() {
         ))}
 
         {/* Footer slide */}
-        <SwiperSlide className="flex justify-center items-center border-t border-gray-200 text-gray-400 text-xs tracking-[0.2em]">
-          <span>End</span>
-        </SwiperSlide>
+        {project.meta.endPage !== false && (
+          <SwiperSlide className="flex justify-center items-center border-t border-gray-200 text-gray-400 text-xs tracking-[0.2em]">
+            <span>End</span>
+          </SwiperSlide>
+        )}
       </Swiper>
 
       {/* Escape hint */}
@@ -599,7 +595,7 @@ export function Preview() {
       <div className="fixed bottom-8 right-8 text-xs text-gray-400 tracking-[0.1em] z-50 pointer-events-none transition-opacity duration-200"
         style={{ opacity: lbPhase !== 'closed' ? 0 : 1 }}
       >
-        {currentIndex > 0 && currentIndex < totalSlides - 1 && (
+        {currentIndex > 0 && currentIndex <= photoSpreads.length && (
           `${currentIndex} / ${photoSpreads.length}`
         )}
       </div>

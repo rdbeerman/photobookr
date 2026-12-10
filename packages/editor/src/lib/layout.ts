@@ -247,7 +247,11 @@ export function layoutPage(page: Page, images: Record<string, ImageAsset>) {
   }
 }
 
+/** The title page is shaped like a screen. */
+const COVER_RATIO = 16 / 10
+
 export function spreadRatio(spread: Spread): number {
+  if (spread.type === 'cover') return COVER_RATIO
   return spread.pages.reduce((sum, page) => sum + pageWidth(page), 0) / PAGE_HEIGHT
 }
 

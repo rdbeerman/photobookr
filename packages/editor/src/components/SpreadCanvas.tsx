@@ -3,12 +3,12 @@ import { ImageIcon, Trash2 } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { cn } from '@/lib/utils'
+import { LIBRARY_DRAG, PLACEMENT_DRAG } from '@/lib/dragTypes'
 import { cropStyle, layoutPage, parsePosition, spreadRatio } from '@/lib/layout'
 import { useImageUrls } from '@/lib/useImageUrls'
-import type { ImageAsset, ImagePlacement, Spread } from '@/types'
+import { TitlePage } from './TitlePage'
+import type { ImageAsset, ImagePlacement, Page, Spread } from '@/types'
 
-const LIBRARY_DRAG = 'application/photobookr-image'
-const PLACEMENT_DRAG = 'application/photobookr-placement'
 const MAX_ZOOM = 3
 
 export function SpreadCanvas() {
@@ -17,6 +17,7 @@ export function SpreadCanvas() {
   const setSelectedPlacement = useProjectStore((s) => s.setSelectedPlacement)
   const addImages = useProjectStore((s) => s.addImages)
   const addImageToPage = useProjectStore((s) => s.addImageToPage)
+  const movePlacement = useProjectStore((s) => s.movePlacement)
 
   const spread = project?.spreads[currentSpreadIndex]
 
@@ -32,6 +33,13 @@ export function SpreadCanvas() {
       e.preventDefault()
       setDragOverPage(null)
       if (!spread) return
+
+      // A photo brought over from another page
+      const placementId = e.dataTransfer.getData(PLACEMENT_DRAG)
+      if (placementId) {
+        movePlacement(placementId, spread.id, pageId)
+        return
+      }
 
       const imageId = e.dataTransfer.getData(LIBRARY_DRAG)
       if (imageId) {
@@ -51,7 +59,7 @@ export function SpreadCanvas() {
         setIsUploading(false)
       }
     },
-    [spread, addImageToPage, addImages]
+    [spread, addImageToPage, addImages, movePlacement]
   )
 
   if (!project || !spread) {
@@ -63,6 +71,30 @@ export function SpreadCanvas() {
   }
 
   const ratio = spreadRatio(spread)
+
+  const dropHandlers = (pageId: string) => ({
+    onDrop: (e: React.DragEvent) => handleDrop(e, pageId),
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault()
+      setDragOverPage(pageId)
+    },
+    onDragLeave: () => setDragOverPage(null),
+  })
+
+  const photoSlots = (page: Page) =>
+    layoutPage(page, project.images).items.map(({ placement, ...box }) => (
+      <PhotoSlot
+        key={placement.id}
+        spread={spread}
+        pageId={page.id}
+        placement={placement}
+        asset={project.images[placement.imageId]}
+        imageUrl={imageUrls[placement.imageId]}
+        box={box}
+      />
+    ))
+
+  const cover = spread.type === 'cover' ? spread.pages[0] : undefined
 
   return (
     <div
@@ -79,7 +111,18 @@ export function SpreadCanvas() {
             aspectRatio: ratio,
           }}
         >
-          {spread.pages.map((page, pageIndex) => (
+          {cover ? (
+            <div
+              data-page={cover.id}
+              className={cn('w-full h-full transition-colors', dragOverPage === cover.id && 'bg-accent')}
+              {...dropHandlers(cover.id)}
+            >
+              <TitlePage
+                meta={project.meta}
+                photo={cover.images.length > 0 && photoSlots(cover)}
+              />
+            </div>
+          ) : spread.pages.map((page, pageIndex) => (
             <div
               key={page.id}
               data-page={page.id}
@@ -88,12 +131,7 @@ export function SpreadCanvas() {
                 pageIndex > 0 && 'border-l border-border',
                 dragOverPage === page.id && 'bg-accent'
               )}
-              onDrop={(e) => handleDrop(e, page.id)}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragOverPage(page.id)
-              }}
-              onDragLeave={() => setDragOverPage(null)}
+              {...dropHandlers(page.id)}
             >
               {page.images.length === 0 ? (
                 <div className="absolute inset-4 border-2 border-dashed border-border rounded-lg flex flex-col items-center justify-center text-muted-foreground">
@@ -101,17 +139,7 @@ export function SpreadCanvas() {
                   <p className="text-sm">Drop photos here</p>
                 </div>
               ) : (
-                layoutPage(page, project.images).items.map(({ placement, ...box }) => (
-                  <PhotoSlot
-                    key={placement.id}
-                    spread={spread}
-                    pageId={page.id}
-                    placement={placement}
-                    asset={project.images[placement.imageId]}
-                    imageUrl={imageUrls[placement.imageId]}
-                    box={box}
-                  />
-                ))
+                photoSlots(page)
               )}
             </div>
           ))}
@@ -140,7 +168,8 @@ interface PhotoSlotProps {
 }
 
 /**
- * One photo on a page. Drag it onto another photo to swap them. Once selected,
+ * One photo on a page. Drag it onto another photo to swap them, or onto a page
+ * thumbnail to move it to that page. Once selected,
  * dragging moves the photo inside its frame, scrolling zooms it, and dropping a
  * library photo on it replaces it.
  */
@@ -221,7 +250,7 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
         if (!from && !imageId) return // let the page add it
         e.preventDefault()
         e.stopPropagation()
-        if (from) swapPlacements(spread.id, from, placement.id)
+        if (from) swapPlacements(from, placement.id)
         else replacePlacementImage(spread.id, placement.id, imageId)
       }}
       onClick={(e) => {

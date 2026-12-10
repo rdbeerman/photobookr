@@ -31,7 +31,6 @@ const idleClass = 'border-border hover:border-muted-foreground'
 export function PropertiesPanel() {
   const spread = useProjectStore((s) => s.project?.spreads[s.editor.currentSpreadIndex])
   const selectedId = useProjectStore((s) => s.editor.selectedPlacementId)
-  const toggleWideSpread = useProjectStore((s) => s.toggleWideSpread)
 
   if (!spread) return null
 
@@ -39,19 +38,11 @@ export function PropertiesPanel() {
   const placement = selectedPage?.images.find((i) => i.id === selectedId)
   const pages = selectedPage ? [selectedPage] : spread.pages.filter((p) => p.images.length > 0)
 
-  const isWide = spread.pages[0]?.type === 'widepage'
-  const pageName = (page: Page) =>
-    spread.type === 'cover'
-      ? 'Cover'
-      : isWide
-        ? 'Whole spread'
-        : page === spread.pages[0]
-          ? 'Left page'
-          : 'Right page'
-
   return (
     <aside className="w-64 border-l border-border flex flex-col flex-shrink-0">
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {spread.type === 'cover' && <TitleSettings />}
+
         {selectedPage && placement && (
           <PhotoSettings
             key={placement.id}
@@ -65,25 +56,15 @@ export function PropertiesPanel() {
         )}
 
         {pages.map((page) => (
-          <PageSettings key={page.id} spreadId={spread.id} page={page} title={pageName(page)} />
+          <PageSettings
+            key={page.id}
+            spreadId={spread.id}
+            page={page}
+            title={spread.type === 'cover' ? 'Cover' : 'Page'}
+          />
         ))}
 
-        {spread.type !== 'cover' && (
-          <label className="flex items-start gap-2 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isWide}
-              onChange={() => toggleWideSpread(spread.id)}
-              className="mt-0.5 accent-foreground"
-            />
-            <span>
-              Join into one wide page
-              <span className="block text-muted-foreground">So a photo can span both pages</span>
-            </span>
-          </label>
-        )}
-
-        {pages.length === 0 && (
+        {pages.length === 0 && spread.type !== 'cover' && (
           <p className="text-sm text-muted-foreground text-center py-8">
             Drag photos onto a page to get started
           </p>
@@ -98,6 +79,52 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
     <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
       {children}
     </h3>
+  )
+}
+
+function TitleSettings() {
+  const meta = useProjectStore((s) => s.project?.meta)
+  const updateProjectMeta = useProjectStore((s) => s.updateProjectMeta)
+
+  if (!meta) return null
+
+  const field = (key: 'title' | 'subtitle', label: string) => (
+    <label className="block text-xs text-muted-foreground">
+      {label}
+      <input
+        type="text"
+        value={meta[key] ?? ''}
+        onChange={(e) => updateProjectMeta({ [key]: e.target.value })}
+        className="mt-1 w-full px-2 py-1.5 text-sm text-foreground rounded-md bg-muted"
+      />
+    </label>
+  )
+
+  return (
+    <section className="space-y-3">
+      <SectionTitle>Title page</SectionTitle>
+      {field('title', 'Title')}
+      {field('subtitle', 'Subtitle')}
+      <label className="flex items-center gap-2 text-xs cursor-pointer">
+        <input
+          type="checkbox"
+          checked={meta.scrollHint !== false}
+          onChange={(e) => updateProjectMeta({ scrollHint: e.target.checked })}
+          className="accent-foreground"
+        />
+        Show "Scroll to explore"
+      </label>
+      <label className="flex items-center gap-2 text-xs cursor-pointer">
+        <input
+          type="checkbox"
+          checked={meta.endPage !== false}
+          onChange={(e) => updateProjectMeta({ endPage: e.target.checked })}
+          className="accent-foreground"
+        />
+        Show "End" page
+      </label>
+      <p className="text-xs text-muted-foreground">Drop a photo on the page to add one (optional).</p>
+    </section>
   )
 }
 

@@ -1,9 +1,15 @@
+import { useRef, useState } from 'react'
 import { Plus, Trash2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { spreadRatio } from '@/lib/layout'
 import { cn } from '@/lib/utils'
+import { PLACEMENT_DRAG } from '@/lib/dragTypes'
 import { SpreadView } from './SpreadView'
+import { TitlePage } from './TitlePage'
+
+/** How long a dragged photo hovers over a thumbnail before that page opens */
+const HOVER_OPEN_MS = 600
 
 export function SpreadNavigator() {
   const project = useProjectStore((s) => s.project)
@@ -11,6 +17,9 @@ export function SpreadNavigator() {
   const setCurrentSpread = useProjectStore((s) => s.setCurrentSpread)
   const addSpread = useProjectStore((s) => s.addSpread)
   const removeSpread = useProjectStore((s) => s.removeSpread)
+  const movePlacement = useProjectStore((s) => s.movePlacement)
+  const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const hover = useRef<{ index: number; timer: number } | null>(null)
   const imageUrls = useImageUrls(
     project?.spreads.flatMap((s) => s.pages.flatMap((p) => p.images.map((i) => i.imageId))) ?? []
   )
@@ -29,6 +38,12 @@ export function SpreadNavigator() {
     if (currentSpreadIndex < spreads.length - 1) {
       setCurrentSpread(currentSpreadIndex + 1)
     }
+  }
+
+  const endHover = () => {
+    if (hover.current) window.clearTimeout(hover.current.timer)
+    hover.current = null
+    setDropTarget(null)
   }
 
   return (
@@ -60,6 +75,28 @@ export function SpreadNavigator() {
               tabIndex={0}
               aria-label={index === 0 ? 'Cover' : `Spread ${index}`}
               onClick={() => setCurrentSpread(index)}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(PLACEMENT_DRAG)) return
+                e.preventDefault()
+                if (hover.current?.index === index) return
+                endHover()
+                setDropTarget(spread.id)
+                hover.current = {
+                  index,
+                  timer: window.setTimeout(() => setCurrentSpread(index), HOVER_OPEN_MS),
+                }
+              }}
+              onDragLeave={(e) => {
+                // Moving between the thumbnail's own children isn't leaving it
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) endHover()
+              }}
+              onDrop={(e) => {
+                const placementId = e.dataTransfer.getData(PLACEMENT_DRAG)
+                endHover()
+                if (!placementId) return
+                e.preventDefault()
+                movePlacement(placementId, spread.id, spread.pages[0]!.id)
+              }}
               onKeyDown={(e) => {
                 if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                   e.preventDefault()
@@ -71,7 +108,8 @@ export function SpreadNavigator() {
                 'border-2 transition-all',
                 isActive
                   ? 'border-foreground ring-2 ring-foreground/20'
-                  : 'border-border hover:border-muted-foreground'
+                  : 'border-border hover:border-muted-foreground',
+                dropTarget === spread.id && 'border-blue-500 ring-2 ring-blue-400'
               )}
               style={{
                 width: 64 * spreadRatio(spread),
@@ -80,7 +118,16 @@ export function SpreadNavigator() {
             >
               {/* Thumbnail content */}
               <div className="absolute inset-0 bg-white">
-                <SpreadView spread={spread} images={project.images} imageUrls={imageUrls} />
+                {spread.type === 'cover' ? (
+                  <TitlePage
+                    meta={project.meta}
+                    photo={spread.pages[0]!.images.length > 0 && (
+                      <SpreadView spread={spread} images={project.images} imageUrls={imageUrls} />
+                    )}
+                  />
+                ) : (
+                  <SpreadView spread={spread} images={project.images} imageUrls={imageUrls} />
+                )}
               </div>
 
               {/* Spread number */}

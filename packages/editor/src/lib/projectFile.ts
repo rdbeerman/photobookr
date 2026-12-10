@@ -142,6 +142,8 @@ function parseProject(input: unknown): Project {
       title: text(meta.title, 'Untitled'),
       subtitle: text(meta.subtitle) || undefined,
       authors: text(meta.authors) || undefined,
+      scrollHint: meta.scrollHint === false ? false : undefined,
+      endPage: meta.endPage === false ? false : undefined,
     },
     theme: {
       background: match(theme.background, COLOR, '#ffffff'),

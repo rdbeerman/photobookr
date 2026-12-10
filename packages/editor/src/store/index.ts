@@ -13,7 +13,7 @@ import type {
 } from '@/types'
 import { generateId } from '@/lib/utils'
 import { photoRatio } from '@/lib/layout'
-import { arrangeSpreads, pickCover, sortPhotos } from '@/lib/autoArrange'
+import { arrangeSpreads, sortPhotos } from '@/lib/autoArrange'
 
 const HISTORY_LIMIT = 100
 /** Continuous edits (dragging, zooming) within this window undo as one step */
@@ -64,7 +64,6 @@ interface ProjectStore {
     target?: { spreadId: string; pageId: string }
   ) => void
   arrangeUnused: () => void
-  toggleWideSpread: (spreadId: string) => void
   removeImage: (imageId: string) => void
   setImageUrl: (imageId: string, url: string) => void
 
@@ -73,7 +72,10 @@ interface ProjectStore {
   removeImageFromPage: (spreadId: string, pageId: string, placementId: string) => void
   updateImageCrop: (spreadId: string, pageId: string, placementId: string, crop: Partial<CropSettings>) => void
   replacePlacementImage: (spreadId: string, placementId: string, imageId: string) => void
-  swapPlacements: (spreadId: string, fromId: string, toId: string) => void
+  /** Swaps two photos, which may be on different pages */
+  swapPlacements: (fromId: string, toId: string) => void
+  /** Moves a photo to the end of another page */
+  movePlacement: (placementId: string, spreadId: string, pageId: string) => void
   setPageRatios: (spreadId: string, pageId: string, ratios: string[]) => void
 
   // Actions - Editor
@@ -96,7 +98,7 @@ const defaultTheme: Theme = {
   fontWeight: 300,
 }
 
-const createEmptyPage = (type: Page['type'] = 'normalpage'): Page => ({
+const createEmptyPage = (type: Page['type'] = 'widepage'): Page => ({
   id: generateId(),
   type,
   layout: 'auto',
@@ -109,6 +111,16 @@ const createPlacement = (imageId: string): ImagePlacement => ({
   crop: { aspectRatio: 'original', position: '50% 50%', zoom: 1 },
 })
 
+function findPlacement(project: Project, placementId: string) {
+  for (const spread of project.spreads) {
+    for (const page of spread.pages) {
+      const index = page.images.findIndex((img) => img.id === placementId)
+      if (index >= 0) return { page, index }
+    }
+  }
+  return null
+}
+
 export function unusedImages(project: Project): ImageAsset[] {
   const used = new Set(
     project.spreads.flatMap((s) => s.pages.flatMap((p) => p.images.map((i) => i.imageId)))
@@ -118,7 +130,7 @@ export function unusedImages(project: Project): ImageAsset[] {
 
 /** Builds spreads for every photo that isn't in the book yet and appends them. */
 function arrangeIntoBook(project: Project) {
-  let photos = sortPhotos(
+  const photos = sortPhotos(
     unusedImages(project).map((a) => ({
       id: a.id,
       filename: a.filename,
@@ -127,13 +139,6 @@ function arrangeIntoBook(project: Project) {
     }))
   )
 
-  const coverPage = project.spreads[0]?.type === 'cover' ? project.spreads[0].pages[0] : undefined
-  if (coverPage && coverPage.images.length === 0 && photos.length >= 3) {
-    const cover = pickCover(photos)!
-    coverPage.images.push(createPlacement(cover.id))
-    photos = photos.filter((p) => p.id !== cover.id)
-  }
-
   const arranged = arrangeSpreads(photos)
   if (arranged.length === 0) return
 
@@ -141,14 +146,11 @@ function arrangeIntoBook(project: Project) {
   project.spreads = project.spreads.filter(
     (s) => s.type === 'cover' || s.pages.some((p) => p.images.length > 0)
   )
-  for (const { wide, pages } of arranged) {
+  for (const ids of arranged) {
     project.spreads.push({
       id: generateId(),
       type: 'spread',
-      pages: pages.map((ids) => ({
-        ...createEmptyPage(wide ? 'widepage' : 'normalpage'),
-        images: ids.map(createPlacement),
-      })),
+      pages: [{ ...createEmptyPage(), images: ids.map(createPlacement) }],
     })
   }
 }
@@ -156,10 +158,26 @@ function arrangeIntoBook(project: Project) {
 const createEmptySpread = (type: Spread['type'] = 'spread'): Spread => ({
   id: generateId(),
   type,
-  pages: type === 'cover'
-    ? [createEmptyPage('fullcover')]
-    : [createEmptyPage(), createEmptyPage()],
+  pages: [createEmptyPage(type === 'cover' ? 'fullcover' : 'widepage')],
 })
+
+/**
+ * Every spread is one wide page. Books made before that have spreads with a
+ * left and a right page, which are joined here when they are loaded.
+ */
+function joinPages(project: Project): Project {
+  return {
+    ...project,
+    spreads: project.spreads.map((spread) =>
+      spread.type === 'cover' || spread.pages[0]?.type === 'widepage'
+        ? spread
+        : {
+            ...spread,
+            pages: [{ ...createEmptyPage(), images: spread.pages.flatMap((p) => p.images) }],
+          }
+    ),
+  }
+}
 
 export const useProjectStore = create<ProjectStore>()(
   persist(
@@ -227,7 +245,7 @@ export const useProjectStore = create<ProjectStore>()(
 
       loadProject: (project) => {
         set((state) => {
-          state.project = project
+          state.project = joinPages(project)
           state.savedAt = project.updatedAt
           state.editor.currentProjectId = project.id
           state.editor.currentSpreadIndex = 0
@@ -237,6 +255,8 @@ export const useProjectStore = create<ProjectStore>()(
       },
 
       updateProjectMeta: (meta) => {
+        // Typing in a field undoes as one step
+        coalesceKey = `meta:${Object.keys(meta).join()}`
         set((state) => {
           if (state.project) {
             Object.assign(state.project.meta, meta)
@@ -344,24 +364,6 @@ export const useProjectStore = create<ProjectStore>()(
         })
       },
 
-      toggleWideSpread: (spreadId) => {
-        set((state) => {
-          const spread = state.project?.spreads.find((s) => s.id === spreadId)
-          if (!state.project || !spread || spread.type === 'cover') return
-          const images = spread.pages.flatMap((p) => p.images)
-          if (spread.pages[0]?.type === 'widepage') {
-            const half = Math.ceil(images.length / 2)
-            spread.pages = [
-              { ...createEmptyPage(), images: images.slice(0, half) },
-              { ...createEmptyPage(), images: images.slice(half) },
-            ]
-          } else {
-            spread.pages = [{ ...createEmptyPage('widepage'), images }]
-          }
-          state.project.updatedAt = new Date().toISOString()
-        })
-      },
-
       removeImage: (imageId) => {
         set((state) => {
           if (state.project) {
@@ -445,24 +447,28 @@ export const useProjectStore = create<ProjectStore>()(
         })
       },
 
-      swapPlacements: (spreadId, fromId, toId) => {
+      swapPlacements: (fromId, toId) => {
         set((state) => {
-          const spread = state.project?.spreads.find(s => s.id === spreadId)
-          if (!state.project || !spread || fromId === toId) return
-          const find = (id: string) => {
-            for (const page of spread.pages) {
-              const index = page.images.findIndex(img => img.id === id)
-              if (index >= 0) return { page, index }
-            }
-            return null
-          }
-          const from = find(fromId)
-          const to = find(toId)
+          if (!state.project || fromId === toId) return
+          const from = findPlacement(state.project, fromId)
+          const to = findPlacement(state.project, toId)
           if (!from || !to) return
           const a = from.page.images[from.index]!
           const b = to.page.images[to.index]!
           from.page.images[from.index] = b
           to.page.images[to.index] = a
+          state.project.updatedAt = new Date().toISOString()
+        })
+      },
+
+      movePlacement: (placementId, spreadId, pageId) => {
+        set((state) => {
+          if (!state.project) return
+          const from = findPlacement(state.project, placementId)
+          const spread = state.project.spreads.find(s => s.id === spreadId)
+          const page = spread?.pages.find(p => p.id === pageId)
+          if (!from || !page || from.page.id === page.id) return
+          page.images.push(...from.page.images.splice(from.index, 1))
           state.project.updatedAt = new Date().toISOString()
         })
       },
@@ -534,7 +540,12 @@ export const useProjectStore = create<ProjectStore>()(
       // than replacing them (which would drop viewMode and friends on reload)
       merge: (persisted, current) => {
         const saved = persisted as Partial<ProjectStore> | undefined
-        return { ...current, ...saved, editor: { ...current.editor, ...saved?.editor } }
+        return {
+          ...current,
+          ...saved,
+          project: saved?.project ? joinPages(saved.project) : current.project,
+          editor: { ...current.editor, ...saved?.editor },
+        }
       },
       partialize: (state) => ({
         project: state.project,

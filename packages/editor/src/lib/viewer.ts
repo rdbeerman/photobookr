@@ -1,13 +1,13 @@
-import type { Project } from '@/types'
-import { cropStyle, layoutPage, spreadRatio } from './layout'
+import type { Project, Spread } from '@/types'
+import { PAGE_HEIGHT, PAGE_WIDTH, cropStyle, layoutPage, spreadRatio } from './layout'
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 }
 
 /** Photo boxes for every spread that has photos, as percentages of the spread. */
-function buildSlides(project: Project) {
-  return project.spreads
+function buildSlides(project: Project, spreads: Spread[]) {
+  return spreads
     .filter((spread) => spread.pages.some((page) => page.images.length > 0))
     .map((spread) => ({
       ratio: spreadRatio(spread),
@@ -32,7 +32,17 @@ function buildSlides(project: Project) {
  */
 export function generateViewerHtml(project: Project): string {
   // Escaping "<" keeps the data from ever closing the script tag
-  const slidesJson = JSON.stringify(buildSlides(project)).replace(/</g, '\\u003c')
+  const isCover = (spread: Spread) => spread.type === 'cover'
+  const slidesJson = JSON.stringify(
+    buildSlides(project, project.spreads.filter((s) => !isCover(s)))
+  ).replace(/</g, '\\u003c')
+  // The title page's optional photo
+  const coverPhotos = buildSlides(project, project.spreads.filter(isCover))[0]?.photos ?? []
+  const titlePhoto = coverPhotos.length
+    ? `<div class="title-photo">${coverPhotos
+        .map((p) => `<div class="crop-wrapper" style="${p.box}"><img src="${p.src}" alt="" style="${p.crop}"></div>`)
+        .join('')}</div>`
+    : ''
   const { title, subtitle, authors } = project.meta
 
   return `<!DOCTYPE html>
@@ -76,6 +86,16 @@ export function generateViewerHtml(project: Project): string {
         .slide-header {
             flex-direction: column;
             border-bottom: 1px solid #eee;
+            text-align: center;
+            font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+        }
+
+        .title-photo {
+            position: relative;
+            height: 55%;
+            aspect-ratio: ${PAGE_WIDTH} / ${PAGE_HEIGHT};
+            flex-shrink: 0;
+            margin-bottom: 1.5rem;
         }
 
         .slide-footer {
@@ -87,7 +107,7 @@ export function generateViewerHtml(project: Project): string {
 
         h1 {
             font-size: 4rem;
-            font-weight: ${project.theme.fontWeight};
+            font-weight: 300;
             letter-spacing: 0.5em;
             margin-left: 0.5em;
         }
@@ -482,10 +502,11 @@ export function generateViewerHtml(project: Project): string {
             // Header slide
             html += \`
                 <div class="swiper-slide slide-header">
-                    <h1>${escapeHtml(title.toUpperCase())}</h1>
+                    ${titlePhoto}
+                    ${title ? `<h1>${escapeHtml(title.toUpperCase())}</h1>` : ''}
                     ${subtitle ? `<p class="subtitle">${escapeHtml(subtitle)}</p>` : ''}
                     ${authors ? `<p class="subtitle" style="margin-top: 0.75rem">${escapeHtml(authors)}</p>` : ''}
-                    <div class="scroll-hint"><span class="hint-touch">Swipe to explore</span><span class="hint-desktop">Scroll to explore</span></div>
+                    ${project.meta.scrollHint !== false ? '<div class="scroll-hint"><span class="hint-touch">Swipe to explore</span><span class="hint-desktop">Scroll to explore</span></div>' : ''}
                 </div>
             \`;
 
@@ -503,12 +524,8 @@ export function generateViewerHtml(project: Project): string {
                 \`;
             });
 
-            // Footer slide
-            html += \`
-                <div class="swiper-slide slide-footer">
-                    <span>End</span>
-                </div>
-            \`;
+            ${project.meta.endPage !== false ? `// Footer slide
+            html += '<div class="swiper-slide slide-footer"><span>End</span></div>';` : ''}
 
             container.innerHTML = html;
         }
@@ -530,7 +547,7 @@ export function generateViewerHtml(project: Project): string {
                     progressBar.classList.remove('visible');
                 }, 1500);
 
-                if (index === 0 || index === slideCount - 1) {
+                if (index === 0 || index > totalSlides) {
                     pageNumber.textContent = '';
                 } else {
                     pageNumber.textContent = \`\${index} / \${totalSlides}\`;

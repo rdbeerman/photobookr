@@ -56,3 +56,61 @@
     background-position: -200% 0;
   }
 }
+
+/* Title page. Sizes are in --u, which is 1rem on a 1440px wide screen. */
+.title-page {
+  --u: calc(100cqw / 90);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  text-align: center;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  font-feature-settings: normal;
+  line-height: normal;
+  -webkit-font-smoothing: auto;
+}
+
+.title-page-full {
+  --u: 1rem;
+}
+
+.title-page h1 {
+  font-size: calc(var(--u) * 4);
+  font-weight: 300;
+  letter-spacing: 0.5em;
+  margin-left: 0.5em;
+  text-transform: uppercase;
+}
+
+.title-subtitle {
+  font-size: calc(var(--u) * 0.875);
+  font-weight: 300;
+  letter-spacing: 0.15em;
+  color: #666;
+  margin-top: calc(var(--u) * 1.5);
+}
+
+.title-authors {
+  margin-top: calc(var(--u) * 0.75);
+}
+
+.title-hint {
+  position: absolute;
+  bottom: calc(var(--u) * 3);
+  font-size: calc(var(--u) * 0.75);
+  letter-spacing: 0.2em;
+  color: #999;
+  text-transform: uppercase;
+}
+
+.title-photo {
+  position: relative;
+  height: 55%;
+  flex-shrink: 0;
+  margin-bottom: calc(var(--u) * 1.5);
+}

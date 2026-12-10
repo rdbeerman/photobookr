@@ -15,6 +15,10 @@ export interface ProjectMeta {
   title: string
   subtitle?: string
   authors?: string
+  /** "Scroll to explore" on the title page; shown unless false */
+  scrollHint?: boolean
+  /** The closing "End" page; shown unless false */
+  endPage?: boolean
 }
 
 export interface Theme {
