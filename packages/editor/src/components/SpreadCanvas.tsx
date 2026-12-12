@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { ImageIcon, Trash2 } from 'lucide-react'
+import { GripVertical, ImageIcon, Trash2 } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { cn } from '@/lib/utils'
@@ -175,9 +175,9 @@ interface PhotoSlotProps {
 
 /**
  * One photo on a page. Drag it onto another photo to swap them, or onto a page
- * thumbnail to move it to that page. Once selected,
- * dragging moves the photo inside its frame, scrolling zooms it, and dropping a
- * library photo on it replaces it.
+ * thumbnail to move it to that page. Once selected, dragging moves the photo
+ * inside its frame, scrolling zooms it, and dropping a library photo on it
+ * replaces it; the grip handle still drags the whole photo elsewhere.
  */
 function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlotProps) {
   const isSelected = useProjectStore((s) => s.editor.selectedPlacementId === placement.id)
@@ -238,6 +238,11 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
       onDragStart={(e) => {
         e.dataTransfer.setData(PLACEMENT_DRAG, placement.id)
         e.dataTransfer.effectAllowed = 'move'
+        // Started from the grip handle: show the whole photo, not just the handle
+        if (e.target !== e.currentTarget) {
+          const frame = e.currentTarget.getBoundingClientRect()
+          e.dataTransfer.setDragImage(e.currentTarget, e.clientX - frame.left, e.clientY - frame.top)
+        }
       }}
       onDragOver={(e) => {
         // A library photo only replaces the selected photo. Anywhere else it
@@ -287,6 +292,18 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
           <div className="w-full h-full image-loading" />
         )}
       </div>
+
+      {isSelected && (
+        <div
+          draggable
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-1 left-1 p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white cursor-grab active:cursor-grabbing"
+          title="Drag to move photo"
+        >
+          <GripVertical className="w-3.5 h-3.5" />
+        </div>
+      )}
 
       <button
         onPointerDown={(e) => e.stopPropagation()}

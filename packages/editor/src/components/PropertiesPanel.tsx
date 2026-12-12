@@ -212,7 +212,7 @@ function PhotoSettings({
           className="w-full accent-foreground"
         />
         <p className="text-xs text-muted-foreground">
-          Drag the photo to reposition it, scroll to zoom. Drop a library photo on it to replace it.
+          Drag the photo to reposition it, scroll to zoom. Use the handle in its corner to move it elsewhere. Drop a library photo on it to replace it.
         </p>
       </div>
 
