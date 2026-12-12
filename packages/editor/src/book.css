@@ -40,3 +40,131 @@
   --book-veil: rgba(8, 8, 8, 0.93);
   --book-shadow: 0 26px 70px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
 }
+
+/* Background music control (lib/musicPlayer.ts): a speaker button in the top
+   right that reveals a vertical volume slider */
+.music {
+  position: fixed;
+  top: calc(1rem + env(safe-area-inset-top, 0px));
+  right: calc(1rem + env(safe-area-inset-right, 0px));
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: opacity 0.2s ease;
+}
+
+.music-toggle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--book-faint);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease;
+}
+
+.music-toggle:hover,
+.music.open .music-toggle {
+  color: var(--book-fg);
+}
+
+.music-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.music-toggle:focus-visible {
+  outline: 1px solid var(--book-fg);
+  outline-offset: 2px;
+}
+
+.music-slider:focus-visible {
+  outline: none;
+}
+
+.music-slider:focus-visible .music-thumb {
+  box-shadow: 0 0 0 3px var(--book-bg), 0 0 0 4px var(--book-fg);
+}
+
+.music-panel {
+  position: absolute;
+  top: 100%;
+  margin-top: 6px;
+  display: flex;
+  justify-content: center;
+  width: 36px;
+  padding: 16px 0;
+  border: 1px solid var(--book-line);
+  border-radius: 18px;
+  background: var(--book-bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+}
+
+.music.open .music-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.music-slider {
+  --level: 60%;
+  position: relative;
+  width: 20px;
+  height: 112px;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: 10px;
+}
+
+.music-slider::before,
+.music-fill {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+}
+
+.music-slider::before {
+  top: 0;
+  background: var(--book-line);
+}
+
+.music-fill {
+  height: var(--level);
+  background: var(--book-fg);
+}
+
+.music-thumb {
+  position: absolute;
+  left: 50%;
+  bottom: var(--level);
+  width: 12px;
+  height: 12px;
+  margin: 0 0 -6px -6px;
+  border-radius: 50%;
+  background: var(--book-fg);
+}
+
+/* Out of the way while a photo is enlarged */
+.lightbox-open .music {
+  opacity: 0;
+}
+
+.lightbox-open .music,
+.lightbox-open .music * {
+  pointer-events: none !important;
+}

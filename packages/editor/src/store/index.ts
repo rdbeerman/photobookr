@@ -10,6 +10,7 @@ import type {
   EditorState,
   Theme,
   CropSettings,
+  MusicAsset,
 } from '@/types'
 import { generateId } from '@/lib/utils'
 import { DEFAULT_GAP, photoRatio } from '@/lib/layout'
@@ -42,6 +43,8 @@ interface ProjectStore {
   loadProject: (project: Project) => void
   updateProjectMeta: (meta: Partial<Project['meta']>) => void
   updateTheme: (theme: Partial<Theme>) => void
+  /** Sets or (with undefined) removes the book's background music */
+  setMusic: (music: MusicAsset | undefined) => void
 
   // Actions - Spreads
   addSpread: (type?: Spread['type']) => void
@@ -260,6 +263,15 @@ export const useProjectStore = create<ProjectStore>()(
         set((state) => {
           if (state.project) {
             Object.assign(state.project.theme, theme)
+            state.project.updatedAt = new Date().toISOString()
+          }
+        })
+      },
+
+      setMusic: (music) => {
+        set((state) => {
+          if (state.project) {
+            state.project.music = music
             state.project.updatedAt = new Date().toISOString()
           }
         })

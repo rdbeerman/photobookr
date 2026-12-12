@@ -2,6 +2,10 @@ import type { Project, Spread } from '@/types'
 import bookCss from '../book.css?raw'
 import { hasCustomColors } from './bookTheme'
 import { PAGE_HEIGHT, PAGE_WIDTH, cropStyle, layoutPage, spreadRatio } from './layout'
+import { mountMusicPlayer } from './musicPlayer'
+
+/** Where the export puts the book's music */
+export const MUSIC_PATH = 'audio/music.mp3'
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -1119,7 +1123,10 @@ ${bookCss}
         });
 
         init();
-    </script>
+${project.music ? `
+        // Background music
+        (${mountMusicPlayer.toString()})(document.body, ${JSON.stringify(MUSIC_PATH)});
+` : ''}    </script>
 </body>
 </html>`
 }
