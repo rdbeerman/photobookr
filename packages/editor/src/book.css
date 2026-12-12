@@ -1,0 +1,42 @@
+/*
+ * The book's colours, light and dark, following the system setting (or the
+ * editor's appearance menu, via data-theme on <html>). Shared by
+ * the editor, the preview and the exported viewer (lib/viewer.ts).
+ * `.book-custom` is for projects with their own colours, which never switch.
+ */
+:root,
+.book-custom {
+  color-scheme: light;
+  --book-bg: #fff;
+  --book-fg: #000;
+  --book-secondary: #666;
+  --book-faint: #999;
+  --book-line: #eee;
+  --book-veil: rgba(252, 252, 252, 0.93);
+  --book-shadow: 0 26px 70px rgba(0, 0, 0, 0.13), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --book-bg: #0e0e0e;
+    --book-fg: #ededed;
+    --book-secondary: #999;
+    --book-faint: #6e6e6e;
+    --book-line: #222;
+    --book-veil: rgba(8, 8, 8, 0.93);
+    --book-shadow: 0 26px 70px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* The editor's appearance menu can force dark; the exported viewer never sets it */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --book-bg: #0e0e0e;
+  --book-fg: #ededed;
+  --book-secondary: #999;
+  --book-faint: #6e6e6e;
+  --book-line: #222;
+  --book-veil: rgba(8, 8, 8, 0.93);
+  --book-shadow: 0 26px 70px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+}

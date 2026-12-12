@@ -1,17 +1,46 @@
-import { useState } from 'react'
-import { BookOpen, FolderOpen, Plus } from 'lucide-react'
-import { useProjectStore } from '@/store'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { BookOpen, FolderOpen, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { storage } from '@/lib/storage'
+import { PROJECT_EXTENSION } from '@/lib/projectFile'
+import { createBook, deleteBook, openBook, openProjectFile } from '@/lib/projectActions'
+import { showAlert, showConfirm } from '@/lib/dialogs'
+import type { BookSummary } from '@/types'
+
+const editedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 export function Welcome() {
   const [title, setTitle] = useState('')
   const [showForm, setShowForm] = useState(false)
-  const createProject = useProjectStore((s) => s.createProject)
+  const [books, setBooks] = useState<BookSummary[]>([])
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const refresh = useCallback(() => {
+    storage.listProjects().then(setBooks, (error) => console.error('Could not list books:', error))
+  }, [])
+  useEffect(refresh, [refresh])
 
   const handleCreate = () => {
     if (title.trim()) {
-      createProject({ title: title.trim() })
+      createBook(title.trim())
     }
+  }
+
+  const handleDelete = async (book: BookSummary) => {
+    const ok = await showConfirm({
+      title: `Delete "${book.title}"?`,
+      message: 'The book and its photos are removed from this browser. Backup files you downloaded are not affected.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    })
+    if (!ok) return
+    try {
+      await deleteBook(book.id)
+    } catch (error) {
+      console.error('Delete failed:', error)
+      showAlert({ title: 'Could not delete the book' })
+    }
+    refresh()
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -33,6 +62,49 @@ export function Welcome() {
             Create beautiful digital photobook webapps
           </p>
         </div>
+
+        <input
+          ref={fileInput}
+          type="file"
+          accept={PROJECT_EXTENSION}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) openProjectFile(file)
+            e.target.value = ''
+          }}
+        />
+
+        {/* Books in this browser */}
+        {books.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your books</h2>
+            <ul className="rounded-xl border border-border divide-y divide-border overflow-hidden">
+              {books.map((book) => (
+                <li key={book.id} className="group flex items-center hover:bg-muted/50 transition-colors">
+                  <button onClick={() => openBook(book.id)} className="flex-1 min-w-0 px-4 py-3 text-left">
+                    <div className="font-medium truncate">{book.title}</div>
+                    <div className="text-xs text-muted-foreground">
+                      Edited {editedFormat.format(new Date(book.updatedAt))} · {book.photoCount}{' '}
+                      {book.photoCount === 1 ? 'photo' : 'photos'}
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => handleDelete(book)}
+                    className={cn(
+                      'mr-2 p-2 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-muted',
+                      'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity'
+                    )}
+                    title="Delete book"
+                    aria-label={`Delete ${book.title}`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Actions */}
         <div className="space-y-3">
@@ -58,10 +130,7 @@ export function Welcome() {
               </button>
 
               <button
-                onClick={() => {
-                  // TODO: Implement file picker
-                  alert('Open project functionality coming soon')
-                }}
+                onClick={() => fileInput.current?.click()}
                 className={cn(
                   'w-full flex items-center gap-4 p-4 rounded-xl',
                   'border border-border hover:border-foreground/20',
@@ -72,9 +141,9 @@ export function Welcome() {
                   <FolderOpen className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="font-medium">Open Project</div>
+                  <div className="font-medium">Open Backup</div>
                   <div className="text-sm text-muted-foreground">
-                    Load a .photobookr.json file
+                    Add a book from a {PROJECT_EXTENSION} file
                   </div>
                 </div>
               </button>
@@ -135,7 +204,7 @@ export function Welcome() {
 
         {/* Footer */}
         <p className="text-center text-xs text-muted-foreground">
-          Open source &middot; Self-hosted &middot; Your photos stay private
+          Books are saved in this browser &middot; Your photos stay private
         </p>
       </div>
     </div>

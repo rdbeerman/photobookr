@@ -1,54 +1,64 @@
 import { useCallback, useState } from 'react'
-import { ImagePlus, Trash2, X } from 'lucide-react'
-import { useProjectStore } from '@/store'
-import { storage } from '@/lib/storage'
+import { ImagePlus, PanelLeftClose, PanelLeftOpen, Trash2, Wand2, X } from 'lucide-react'
+import { unusedImages, useProjectStore } from '@/store'
+import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { cn, formatFileSize } from '@/lib/utils'
 import type { ImageAsset } from '@/types'
+import { confirmRemovePhoto, showAlert } from '@/lib/dialogs'
+
+const COLLAPSED_KEY = 'photobookr-library-collapsed'
 
 export function PhotoLibrary() {
   const project = useProjectStore((s) => s.project)
   const imageUrls = useImageUrls(useProjectStore((s) => Object.keys(s.project?.images ?? {}).join(',')).split(',').filter(Boolean))
-  const addImage = useProjectStore((s) => s.addImage)
+  const addImages = useProjectStore((s) => s.addImages)
+  const arrangeUnused = useProjectStore((s) => s.arrangeUnused)
+  const unusedCount = useProjectStore((s) => (s.project ? unusedImages(s.project).length : 0))
   const removeImage = useProjectStore((s) => s.removeImage)
   const selectedImageId = useProjectStore((s) => s.editor.selectedImageId)
   const setSelectedImage = useProjectStore((s) => s.setSelectedImage)
+  const setSelectedPlacement = useProjectStore((s) => s.setSelectedPlacement)
 
   const [isDraggingOver, setIsDraggingOver] = useState(false)
-  const [isUploading, setIsUploading] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem(COLLAPSED_KEY) === 'true'
+  )
+
+  const toggleCollapsed = () => {
+    localStorage.setItem(COLLAPSED_KEY, String(!collapsed))
+    setCollapsed(!collapsed)
+  }
 
   const images = project?.images ? Object.values(project.images) : []
 
   const handleFiles = useCallback(
-    async (files: FileList | File[]) => {
-      const imageFiles = Array.from(files).filter((f) =>
-        f.type.startsWith('image/')
-      )
-      if (imageFiles.length === 0) return
-
-      setIsUploading(true)
-
+    async (files: File[]) => {
       try {
-        for (const file of imageFiles) {
-          const asset = await storage.uploadImage(file)
-          const url = await storage.getImageUrl(asset.id, 'optimized')
-          addImage(asset, url)
+        const { added, failed } = await importPhotos(files, (done, total) =>
+          setProgress({ done, total })
+        )
+        addImages(added)
+        if (failed.length) {
+          showAlert({
+            title: `Could not import ${failed.length === 1 ? '1 photo' : `${failed.length} photos`}`,
+            message: failed.join('\n'),
+          })
         }
-      } catch (error) {
-        console.error('Upload failed:', error)
-        alert('Failed to upload some images')
       } finally {
-        setIsUploading(false)
+        setProgress(null)
       }
     },
-    [addImage]
+    [addImages]
   )
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault()
       setIsDraggingOver(false)
-      handleFiles(e.dataTransfer.files)
+      droppedFiles(e.dataTransfer).then(handleFiles)
     },
     [handleFiles]
   )
@@ -64,7 +74,7 @@ export function PhotoLibrary() {
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      handleFiles(e.target.files)
+      handleFiles(Array.from(e.target.files))
       e.target.value = ''
     }
   }
@@ -74,11 +84,38 @@ export function PhotoLibrary() {
     e.dataTransfer.effectAllowed = 'copy'
   }
 
+  if (collapsed) {
+    return (
+      <aside className="w-12 border-r border-border flex flex-col items-center flex-shrink-0 py-3">
+        <button
+          onClick={toggleCollapsed}
+          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          title="Show photos"
+          aria-label="Show photos"
+          aria-expanded={false}
+        >
+          <PanelLeftOpen className="w-4 h-4" />
+        </button>
+      </aside>
+    )
+  }
+
   return (
     <aside className="w-64 border-r border-border flex flex-col flex-shrink-0">
       {/* Header */}
       <div className="p-4 border-b border-border flex items-center justify-between">
-        <h2 className="font-medium text-sm">Photos</h2>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggleCollapsed}
+            className="p-1.5 -ml-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            title="Hide photos"
+            aria-label="Hide photos"
+            aria-expanded={true}
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
+          <h2 className="font-medium text-sm">Photos</h2>
+        </div>
         <label
           className={cn(
             'p-1.5 rounded-md cursor-pointer',
@@ -96,6 +133,16 @@ export function PhotoLibrary() {
           />
         </label>
       </div>
+
+      {unusedCount > 0 && (
+        <button
+          onClick={arrangeUnused}
+          className="m-2 mb-0 flex items-center justify-center gap-2 py-2 rounded-lg text-xs bg-foreground text-background hover:opacity-90"
+        >
+          <Wand2 className="w-3.5 h-3.5" />
+          Arrange {unusedCount} unused {unusedCount === 1 ? 'photo' : 'photos'}
+        </button>
+      )}
 
       {/* Drop zone / Grid */}
       <div
@@ -118,7 +165,7 @@ export function PhotoLibrary() {
           >
             <ImagePlus className="w-8 h-8 text-muted-foreground mb-2" />
             <span className="text-sm text-muted-foreground">
-              Drop photos here or click to upload
+              Drop photos or a folder here, or click to upload. Your book is arranged for you.
             </span>
             <input
               type="file"
@@ -135,7 +182,11 @@ export function PhotoLibrary() {
                 key={image.id}
                 draggable
                 onDragStart={(e) => handleImageDragStart(e, image)}
-                onClick={() => setSelectedImage(image.id)}
+                onClick={() => {
+                  // Only one selection at a time, so Delete acts on what was clicked last
+                  setSelectedPlacement(null)
+                  setSelectedImage(image.id)
+                }}
                 className={cn(
                   'group relative aspect-square rounded-lg overflow-hidden',
                   'cursor-grab active:cursor-grabbing',
@@ -162,9 +213,9 @@ export function PhotoLibrary() {
                     {formatFileSize(image.size)}
                   </span>
                   <button
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation()
-                      if (confirm('Remove this photo?')) {
+                      if (await confirmRemovePhoto()) {
                         removeImage(image.id)
                       }
                     }}
@@ -199,11 +250,13 @@ export function PhotoLibrary() {
         )}
 
         {/* Uploading indicator */}
-        {isUploading && (
+        {progress && (
           <div className="fixed inset-0 bg-background/80 flex items-center justify-center z-50">
             <div className="text-center">
               <div className="w-8 h-8 border-2 border-foreground border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-              <p className="text-sm">Uploading photos...</p>
+              <p className="text-sm tabular-nums">
+                Importing photo {progress.done + 1} of {progress.total}…
+              </p>
             </div>
           </div>
         )}

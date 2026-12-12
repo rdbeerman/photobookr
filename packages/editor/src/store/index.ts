@@ -12,6 +12,12 @@ import type {
   CropSettings,
 } from '@/types'
 import { generateId } from '@/lib/utils'
+import { DEFAULT_GAP, photoRatio } from '@/lib/layout'
+import { arrangeSpreads, sortPhotos } from '@/lib/autoArrange'
+
+const HISTORY_LIMIT = 100
+/** Continuous edits (dragging, zooming) within this window undo as one step */
+const COALESCE_MS = 600
 
 interface ProjectStore {
   // Current project
@@ -23,6 +29,14 @@ interface ProjectStore {
   // Image blob URLs (not persisted)
   imageUrls: Record<string, string>
 
+  // Undo history (not persisted)
+  past: Project[]
+  future: Project[]
+  undo: () => void
+  redo: () => void
+
+  closeProject: () => void
+
   // Actions - Project
   createProject: (meta: { title: string; subtitle?: string; authors?: string }) => void
   loadProject: (project: Project) => void
@@ -31,14 +45,25 @@ interface ProjectStore {
 
   // Actions - Spreads
   addSpread: (type?: Spread['type']) => void
+  /** Inserts an empty spread at `index` (never before the cover) and opens it */
+  insertSpread: (index: number) => void
   removeSpread: (spreadId: string) => void
   reorderSpreads: (fromIndex: number, toIndex: number) => void
 
   // Actions - Pages
   updatePageLayout: (spreadId: string, pageId: string, layout: string) => void
+  setPageGap: (spreadId: string, pageId: string, gap: number) => void
 
   // Actions - Images
-  addImage: (asset: ImageAsset, url: string) => void
+  /**
+   * Adds imported photos in one undoable step. They go onto `target` if given;
+   * otherwise a book with no photos placed yet is arranged automatically.
+   */
+  addImages: (
+    added: { asset: ImageAsset; url: string }[],
+    target?: { spreadId: string; pageId: string }
+  ) => void
+  arrangeUnused: () => void
   removeImage: (imageId: string) => void
   setImageUrl: (imageId: string, url: string) => void
 
@@ -47,7 +72,10 @@ interface ProjectStore {
   removeImageFromPage: (spreadId: string, pageId: string, placementId: string) => void
   updateImageCrop: (spreadId: string, pageId: string, placementId: string, crop: Partial<CropSettings>) => void
   replacePlacementImage: (spreadId: string, placementId: string, imageId: string) => void
-  swapPlacements: (spreadId: string, fromId: string, toId: string) => void
+  /** Swaps two photos, which may be on different pages */
+  swapPlacements: (fromId: string, toId: string) => void
+  /** Moves a photo to the end of another page */
+  movePlacement: (placementId: string, spreadId: string, pageId: string) => void
   setPageRatios: (spreadId: string, pageId: string, ratios: string[]) => void
 
   // Actions - Editor
@@ -70,20 +98,86 @@ const defaultTheme: Theme = {
   fontWeight: 300,
 }
 
-const createEmptyPage = (type: Page['type'] = 'normalpage'): Page => ({
+const createEmptyPage = (type: Page['type'] = 'widepage'): Page => ({
   id: generateId(),
   type,
   layout: 'auto',
   images: [],
 })
 
+const createPlacement = (imageId: string): ImagePlacement => ({
+  id: generateId(),
+  imageId,
+  crop: { aspectRatio: 'original', position: '50% 50%', zoom: 1 },
+})
+
+function findPlacement(project: Project, placementId: string) {
+  for (const spread of project.spreads) {
+    for (const page of spread.pages) {
+      const index = page.images.findIndex((img) => img.id === placementId)
+      if (index >= 0) return { page, index }
+    }
+  }
+  return null
+}
+
+export function unusedImages(project: Project): ImageAsset[] {
+  const used = new Set(
+    project.spreads.flatMap((s) => s.pages.flatMap((p) => p.images.map((i) => i.imageId)))
+  )
+  return Object.values(project.images).filter((image) => !used.has(image.id))
+}
+
+/** Builds spreads for every photo that isn't in the book yet and appends them. */
+function arrangeIntoBook(project: Project) {
+  const photos = sortPhotos(
+    unusedImages(project).map((a) => ({
+      id: a.id,
+      filename: a.filename,
+      takenAt: a.takenAt,
+      ratio: photoRatio({ aspectRatio: 'original', position: '', zoom: 1 }, a),
+    }))
+  )
+
+  const arranged = arrangeSpreads(photos)
+  if (arranged.length === 0) return
+
+  // Drop blank spreads so the new ones don't start after an empty one
+  project.spreads = project.spreads.filter(
+    (s) => s.type === 'cover' || s.pages.some((p) => p.images.length > 0)
+  )
+  for (const ids of arranged) {
+    project.spreads.push({
+      id: generateId(),
+      type: 'spread',
+      pages: [{ ...createEmptyPage(), images: ids.map(createPlacement) }],
+    })
+  }
+}
+
 const createEmptySpread = (type: Spread['type'] = 'spread'): Spread => ({
   id: generateId(),
   type,
-  pages: type === 'cover'
-    ? [createEmptyPage('fullcover')]
-    : [createEmptyPage(), createEmptyPage()],
+  pages: [createEmptyPage(type === 'cover' ? 'fullcover' : 'widepage')],
 })
+
+/**
+ * Every spread is one wide page. Books made before that have spreads with a
+ * left and a right page, which are joined here when they are loaded.
+ */
+function joinPages(project: Project): Project {
+  return {
+    ...project,
+    spreads: project.spreads.map((spread) =>
+      spread.type === 'cover' || spread.pages[0]?.type === 'widepage'
+        ? spread
+        : {
+            ...spread,
+            pages: [{ ...createEmptyPage(), images: spread.pages.flatMap((p) => p.images) }],
+          }
+    ),
+  }
+}
 
 export const useProjectStore = create<ProjectStore>()(
   persist(
@@ -99,6 +193,21 @@ export const useProjectStore = create<ProjectStore>()(
         isDragging: false,
       },
       imageUrls: {},
+      past: [],
+      future: [],
+
+      undo: () => travel('past'),
+      redo: () => travel('future'),
+
+      closeProject: () => {
+        set((state) => {
+          state.project = null
+          state.editor.currentProjectId = null
+          state.editor.currentSpreadIndex = 0
+          state.editor.selectedImageId = null
+          state.editor.selectedPlacementId = null
+        })
+      },
 
       // Project actions
       createProject: (meta) => {
@@ -128,13 +237,17 @@ export const useProjectStore = create<ProjectStore>()(
 
       loadProject: (project) => {
         set((state) => {
-          state.project = project
+          state.project = joinPages(project)
           state.editor.currentProjectId = project.id
           state.editor.currentSpreadIndex = 0
+          state.editor.selectedImageId = null
+          state.editor.selectedPlacementId = null
         })
       },
 
       updateProjectMeta: (meta) => {
+        // Typing in a field undoes as one step
+        coalesceKey = `meta:${Object.keys(meta).join()}`
         set((state) => {
           if (state.project) {
             Object.assign(state.project.meta, meta)
@@ -162,14 +275,29 @@ export const useProjectStore = create<ProjectStore>()(
         })
       },
 
+      insertSpread: (index) => {
+        set((state) => {
+          const spreads = state.project?.spreads
+          if (!spreads) return
+          const at = Math.min(Math.max(index, 1), spreads.length) // the cover stays first
+          spreads.splice(at, 0, createEmptySpread('spread'))
+          state.editor.currentSpreadIndex = at
+          state.editor.selectedImageId = null
+          state.editor.selectedPlacementId = null
+          state.project!.updatedAt = new Date().toISOString()
+        })
+      },
+
       removeSpread: (spreadId) => {
         set((state) => {
           if (state.project) {
             const index = state.project.spreads.findIndex(s => s.id === spreadId)
             if (index > 0) { // Don't remove first spread (cover)
               state.project.spreads.splice(index, 1)
-              if (state.editor.currentSpreadIndex >= state.project.spreads.length) {
-                state.editor.currentSpreadIndex = state.project.spreads.length - 1
+              // Stay on the same spread when an earlier one is removed
+              const current = state.editor.currentSpreadIndex
+              if (index < current || current >= state.project.spreads.length) {
+                state.editor.currentSpreadIndex = current - 1
               }
               state.project.updatedAt = new Date().toISOString()
             }
@@ -179,13 +307,16 @@ export const useProjectStore = create<ProjectStore>()(
 
       reorderSpreads: (fromIndex, toIndex) => {
         set((state) => {
-          if (state.project && fromIndex > 0 && toIndex > 0) { // Don't reorder cover
-            const [spread] = state.project.spreads.splice(fromIndex, 1)
-            if (spread) {
-              state.project.spreads.splice(toIndex, 0, spread)
-              state.project.updatedAt = new Date().toISOString()
-            }
-          }
+          const spreads = state.project?.spreads
+          // The cover stays first
+          if (!spreads || fromIndex < 1 || toIndex < 1 || fromIndex === toIndex) return
+          if (fromIndex >= spreads.length || toIndex >= spreads.length) return
+          // Keep showing the same spread wherever it ends up
+          const currentId = spreads[state.editor.currentSpreadIndex]?.id
+          const [spread] = spreads.splice(fromIndex, 1)
+          spreads.splice(toIndex, 0, spread!)
+          state.editor.currentSpreadIndex = Math.max(0, spreads.findIndex((s) => s.id === currentId))
+          state.project!.updatedAt = new Date().toISOString()
         })
       },
 
@@ -195,7 +326,7 @@ export const useProjectStore = create<ProjectStore>()(
           if (state.project) {
             const spread = state.project.spreads.find(s => s.id === spreadId)
             const page = spread?.pages.find(p => p.id === pageId)
-            if (page) {
+            if (page && page.layout !== layout) {
               page.layout = layout
               state.project.updatedAt = new Date().toISOString()
             }
@@ -203,12 +334,52 @@ export const useProjectStore = create<ProjectStore>()(
         })
       },
 
-      // Image actions
-      addImage: (asset, url) => {
+      setPageGap: (spreadId, pageId, gap) => {
+        // Dragging the slider undoes as one step
+        coalesceKey = `gap:${pageId}`
         set((state) => {
-          if (state.project) {
-            state.project.images[asset.id] = asset
+          const spread = state.project?.spreads.find(s => s.id === spreadId)
+          const page = spread?.pages.find(p => p.id === pageId)
+          const next = gap === DEFAULT_GAP ? undefined : gap
+          if (state.project && page && page.gap !== next) {
+            page.gap = next
+            state.project.updatedAt = new Date().toISOString()
+          }
+        })
+      },
+
+      // Image actions
+      addImages: (added, target) => {
+        if (added.length === 0) return
+        set((state) => {
+          const project = state.project
+          if (!project) return
+          const isEmptyBook = project.spreads.every((s) => s.pages.every((p) => p.images.length === 0))
+          for (const { asset, url } of added) {
+            project.images[asset.id] = asset
             state.imageUrls[asset.id] = url
+          }
+          if (target) {
+            const spread = project.spreads.find((s) => s.id === target.spreadId)
+            const page = spread?.pages.find((p) => p.id === target.pageId)
+            page?.images.push(...added.map(({ asset }) => createPlacement(asset.id)))
+          } else if (isEmptyBook && added.length > 1) {
+            arrangeIntoBook(project)
+            state.editor.currentSpreadIndex = 0
+          }
+          project.updatedAt = new Date().toISOString()
+        })
+      },
+
+      arrangeUnused: () => {
+        set((state) => {
+          if (state.project && unusedImages(state.project).length > 0) {
+            arrangeIntoBook(state.project)
+            state.editor.selectedPlacementId = null
+            state.editor.currentSpreadIndex = Math.min(
+              state.editor.currentSpreadIndex,
+              state.project.spreads.length - 1
+            )
             state.project.updatedAt = new Date().toISOString()
           }
         })
@@ -247,16 +418,7 @@ export const useProjectStore = create<ProjectStore>()(
             const spread = state.project.spreads.find(s => s.id === spreadId)
             const page = spread?.pages.find(p => p.id === pageId)
             if (page) {
-              const placement: ImagePlacement = {
-                id: generateId(),
-                imageId,
-                crop: {
-                  aspectRatio: 'original',
-                  position: '50% 50%',
-                  zoom: 1,
-                },
-              }
-              page.images.push(placement)
+              page.images.push(createPlacement(imageId))
               state.project.updatedAt = new Date().toISOString()
             }
           }
@@ -277,6 +439,8 @@ export const useProjectStore = create<ProjectStore>()(
       },
 
       updateImageCrop: (spreadId, pageId, placementId, crop) => {
+        // Choosing a ratio is a discrete step; dragging and zooming are continuous
+        if (!crop.aspectRatio) coalesceKey = `${placementId}:${Object.keys(crop).join()}`
         set((state) => {
           if (state.project) {
             const spread = state.project.spreads.find(s => s.id === spreadId)
@@ -304,24 +468,28 @@ export const useProjectStore = create<ProjectStore>()(
         })
       },
 
-      swapPlacements: (spreadId, fromId, toId) => {
+      swapPlacements: (fromId, toId) => {
         set((state) => {
-          const spread = state.project?.spreads.find(s => s.id === spreadId)
-          if (!state.project || !spread || fromId === toId) return
-          const find = (id: string) => {
-            for (const page of spread.pages) {
-              const index = page.images.findIndex(img => img.id === id)
-              if (index >= 0) return { page, index }
-            }
-            return null
-          }
-          const from = find(fromId)
-          const to = find(toId)
+          if (!state.project || fromId === toId) return
+          const from = findPlacement(state.project, fromId)
+          const to = findPlacement(state.project, toId)
           if (!from || !to) return
           const a = from.page.images[from.index]!
           const b = to.page.images[to.index]!
           from.page.images[from.index] = b
           to.page.images[to.index] = a
+          state.project.updatedAt = new Date().toISOString()
+        })
+      },
+
+      movePlacement: (placementId, spreadId, pageId) => {
+        set((state) => {
+          if (!state.project) return
+          const from = findPlacement(state.project, placementId)
+          const spread = state.project.spreads.find(s => s.id === spreadId)
+          const page = spread?.pages.find(p => p.id === pageId)
+          if (!from || !page || from.page.id === page.id) return
+          page.images.push(...from.page.images.splice(from.index, 1))
           state.project.updatedAt = new Date().toISOString()
         })
       },
@@ -389,6 +557,17 @@ export const useProjectStore = create<ProjectStore>()(
     })),
     {
       name: 'photobookr-project',
+      // Only part of `editor` is saved, so merge it into the defaults rather
+      // than replacing them (which would drop viewMode and friends on reload)
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<ProjectStore> | undefined
+        return {
+          ...current,
+          ...saved,
+          project: saved?.project ? joinPages(saved.project) : current.project,
+          editor: { ...current.editor, ...saved?.editor },
+        }
+      },
       partialize: (state) => ({
         project: state.project,
         editor: {
@@ -399,3 +578,62 @@ export const useProjectStore = create<ProjectStore>()(
     }
   )
 )
+
+// ---- Undo history ----
+// Every change to the project is recorded here, so individual actions don't
+// need to know about undo. Snapshots are cheap: immer shares unchanged parts.
+
+let coalesceKey: string | null = null
+let lastKey: string | null = null
+let lastTime = 0
+let isTravelling = false
+
+useProjectStore.subscribe((state, previous) => {
+  if (isTravelling || state.project === previous.project) return
+  const key = coalesceKey
+  coalesceKey = null
+
+  // A different book starts with a clean history
+  if (!state.project || !previous.project || state.project.id !== previous.project.id) {
+    useProjectStore.setState({ past: [], future: [] })
+    lastKey = null
+    return
+  }
+
+  const now = Date.now()
+  const merge = key !== null && key === lastKey && now - lastTime < COALESCE_MS
+  lastKey = key
+  lastTime = now
+  useProjectStore.setState({
+    past: merge ? state.past : [...state.past, previous.project].slice(-HISTORY_LIMIT),
+    future: [],
+  })
+})
+
+function travel(direction: 'past' | 'future') {
+  const state = useProjectStore.getState()
+  const stack = state[direction]
+  const target = stack[stack.length - 1]
+  const current = state.project
+  if (!target || !current) return
+
+  // Show the spread that is about to change
+  const changed = target.spreads.findIndex((s, i) => s !== current.spreads[i])
+  const index = changed >= 0 ? changed : state.editor.currentSpreadIndex
+  const other = direction === 'past' ? 'future' : 'past'
+
+  isTravelling = true
+  useProjectStore.setState({
+    project: target,
+    [direction]: stack.slice(0, -1),
+    [other]: [...state[other], current],
+    editor: {
+      ...state.editor,
+      currentSpreadIndex: Math.min(index, target.spreads.length - 1),
+      selectedPlacementId: null,
+      selectedImageId: null,
+    },
+  })
+  isTravelling = false
+  lastKey = null
+}

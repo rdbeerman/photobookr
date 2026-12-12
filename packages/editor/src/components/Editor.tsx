@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { useProjectStore } from '@/store'
+import { useShortcuts } from '@/lib/useShortcuts'
 import { Header } from './Header'
 import { PhotoLibrary } from './PhotoLibrary'
 import { SpreadCanvas } from './SpreadCanvas'
@@ -8,6 +10,15 @@ import { Preview } from './Preview'
 
 export function Editor() {
   const viewMode = useProjectStore((s) => s.editor.viewMode)
+
+  useShortcuts(viewMode === 'edit')
+
+  // Lock the document while editing, so it can't scroll past the UI (see index.css)
+  useEffect(() => {
+    if (viewMode !== 'edit') return
+    document.documentElement.classList.add('editor-open')
+    return () => document.documentElement.classList.remove('editor-open')
+  }, [viewMode])
 
   if (viewMode === 'preview') {
     return <Preview />

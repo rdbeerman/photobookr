@@ -15,8 +15,50 @@
     --primary-foreground: 0 0% 98%;
   }
 
+  /* Dark follows the system unless the appearance menu picked one
+     (data-theme on <html>, see lib/appearance.ts) */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --background: 0 0% 9%;
+      --foreground: 0 0% 93%;
+      --muted: 0 0% 14.9%;
+      --muted-foreground: 0 0% 60%;
+      --border: 0 0% 18%;
+      --accent: 0 0% 14.9%;
+      --accent-foreground: 0 0% 98%;
+      --primary: 0 0% 93%;
+      --primary-foreground: 0 0% 9%;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --background: 0 0% 9%;
+    --foreground: 0 0% 93%;
+    --muted: 0 0% 14.9%;
+    --muted-foreground: 0 0% 60%;
+    --border: 0 0% 18%;
+    --accent: 0 0% 14.9%;
+    --accent-foreground: 0 0% 98%;
+    --primary: 0 0% 93%;
+    --primary-foreground: 0 0% 9%;
+  }
+
   * {
     @apply border-border;
+  }
+
+  /* No rubber-banding past the edges, and no touchpad swipe turning into
+     browser back/forward when a scroll area hits its end */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
+  /* The editor fills the window; the document itself never scrolls */
+  html.editor-open,
+  html.editor-open body {
+    height: 100%;
+    overflow: hidden;
   }
 
   body {
@@ -43,7 +85,7 @@
 
 /* Image loading placeholder */
 .image-loading {
-  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background: linear-gradient(90deg, hsl(var(--muted)) 25%, hsl(var(--border)) 50%, hsl(var(--muted)) 75%);
   background-size: 200% 100%;
   animation: loading 1.5s infinite;
 }
@@ -55,4 +97,63 @@
   100% {
     background-position: -200% 0;
   }
+}
+
+/* Title page. Sizes are in --u, which is 1rem on a 1440px wide screen. */
+.title-page {
+  --u: calc(100cqw / 90);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  text-align: center;
+  color: var(--book-fg);
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  font-feature-settings: normal;
+  line-height: normal;
+  -webkit-font-smoothing: auto;
+}
+
+.title-page-full {
+  --u: 1rem;
+}
+
+.title-page h1 {
+  font-size: calc(var(--u) * 4);
+  font-weight: 300;
+  letter-spacing: 0.5em;
+  margin-left: 0.5em;
+  text-transform: uppercase;
+}
+
+.title-subtitle {
+  font-size: calc(var(--u) * 0.875);
+  font-weight: 300;
+  letter-spacing: 0.15em;
+  color: var(--book-secondary);
+  margin-top: calc(var(--u) * 1.5);
+}
+
+.title-authors {
+  margin-top: calc(var(--u) * 0.75);
+}
+
+.title-hint {
+  position: absolute;
+  bottom: calc(var(--u) * 3);
+  font-size: calc(var(--u) * 0.75);
+  letter-spacing: 0.2em;
+  color: var(--book-faint);
+  text-transform: uppercase;
+}
+
+.title-photo {
+  position: relative;
+  height: 55%;
+  flex-shrink: 0;
+  margin-bottom: calc(var(--u) * 1.5);
 }

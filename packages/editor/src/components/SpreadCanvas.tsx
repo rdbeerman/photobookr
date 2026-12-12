@@ -1,22 +1,24 @@
 import { useCallback, useRef, useState } from 'react'
-import { ImageIcon, Trash2 } from 'lucide-react'
+import { ImageIcon, Move, Trash2 } from 'lucide-react'
 import { useProjectStore } from '@/store'
-import { storage } from '@/lib/storage'
+import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { cn } from '@/lib/utils'
+import { LIBRARY_DRAG, PLACEMENT_DRAG, SPREAD_DRAG } from '@/lib/dragTypes'
 import { cropStyle, layoutPage, parsePosition, spreadRatio } from '@/lib/layout'
 import { useImageUrls } from '@/lib/useImageUrls'
-import type { ImageAsset, ImagePlacement, Spread } from '@/types'
+import { TitlePage } from './TitlePage'
+import type { ImageAsset, ImagePlacement, Page, Spread } from '@/types'
+import { showAlert } from '@/lib/dialogs'
 
-const LIBRARY_DRAG = 'application/photobookr-image'
-const PLACEMENT_DRAG = 'application/photobookr-placement'
 const MAX_ZOOM = 3
 
 export function SpreadCanvas() {
   const project = useProjectStore((s) => s.project)
   const currentSpreadIndex = useProjectStore((s) => s.editor.currentSpreadIndex)
   const setSelectedPlacement = useProjectStore((s) => s.setSelectedPlacement)
-  const addImage = useProjectStore((s) => s.addImage)
+  const addImages = useProjectStore((s) => s.addImages)
   const addImageToPage = useProjectStore((s) => s.addImageToPage)
+  const movePlacement = useProjectStore((s) => s.movePlacement)
 
   const spread = project?.spreads[currentSpreadIndex]
 
@@ -33,32 +35,37 @@ export function SpreadCanvas() {
       setDragOverPage(null)
       if (!spread) return
 
+      // A photo brought over from another page
+      const placementId = e.dataTransfer.getData(PLACEMENT_DRAG)
+      if (placementId) {
+        movePlacement(placementId, spread.id, pageId)
+        return
+      }
+
       const imageId = e.dataTransfer.getData(LIBRARY_DRAG)
       if (imageId) {
         addImageToPage(spread.id, pageId, imageId)
         return
       }
 
-      const files = Array.from(e.dataTransfer.files).filter((f) =>
-        f.type.startsWith('image/')
-      )
+      const files = await droppedFiles(e.dataTransfer)
       if (files.length === 0) return
 
       setIsUploading(true)
       try {
-        for (const file of files) {
-          const asset = await storage.uploadImage(file)
-          addImage(asset, await storage.getImageUrl(asset.id, 'optimized'))
-          addImageToPage(spread.id, pageId, asset.id)
+        const { added, failed } = await importPhotos(files, () => {})
+        addImages(added, { spreadId: spread.id, pageId })
+        if (failed.length) {
+          showAlert({
+            title: `Could not import ${failed.length === 1 ? '1 photo' : `${failed.length} photos`}`,
+            message: failed.join('\n'),
+          })
         }
-      } catch (error) {
-        console.error('Upload failed:', error)
-        alert('Failed to upload some images')
       } finally {
         setIsUploading(false)
       }
     },
-    [spread, addImageToPage, addImage]
+    [spread, addImageToPage, addImages, movePlacement]
   )
 
   if (!project || !spread) {
@@ -71,6 +78,32 @@ export function SpreadCanvas() {
 
   const ratio = spreadRatio(spread)
 
+  const dropHandlers = (pageId: string) => ({
+    onDrop: (e: React.DragEvent) => handleDrop(e, pageId),
+    onDragOver: (e: React.DragEvent) => {
+      // A spread being reordered can only be dropped in the navigator
+      if (e.dataTransfer.types.includes(SPREAD_DRAG)) return
+      e.preventDefault()
+      setDragOverPage(pageId)
+    },
+    onDragLeave: () => setDragOverPage(null),
+  })
+
+  const photoSlots = (page: Page) =>
+    layoutPage(page, project.images).items.map(({ placement, ...box }) => (
+      <PhotoSlot
+        key={placement.id}
+        spread={spread}
+        pageId={page.id}
+        placement={placement}
+        asset={project.images[placement.imageId]}
+        imageUrl={imageUrls[placement.imageId]}
+        box={box}
+      />
+    ))
+
+  const cover = spread.type === 'cover' ? spread.pages[0] : undefined
+
   return (
     <div
       className="relative flex-1 min-h-0 p-8 bg-muted/30 overflow-hidden"
@@ -79,14 +112,25 @@ export function SpreadCanvas() {
     >
       <div className="w-full h-full flex items-center justify-center">
         <div
-          className="flex bg-white shadow-lg rounded-sm"
+          className="flex bg-[var(--book-bg)] shadow-lg rounded-sm dark:ring-1 dark:ring-border"
           style={{
             // As large as fits both the width and the height of the canvas
             width: `min(100cqw - 4rem, (100cqh - 4rem) * ${ratio})`,
             aspectRatio: ratio,
           }}
         >
-          {spread.pages.map((page, pageIndex) => (
+          {cover ? (
+            <div
+              data-page={cover.id}
+              className={cn('w-full h-full transition-colors', dragOverPage === cover.id && 'bg-accent')}
+              {...dropHandlers(cover.id)}
+            >
+              <TitlePage
+                meta={project.meta}
+                photo={cover.images.length > 0 && photoSlots(cover)}
+              />
+            </div>
+          ) : spread.pages.map((page, pageIndex) => (
             <div
               key={page.id}
               data-page={page.id}
@@ -95,12 +139,7 @@ export function SpreadCanvas() {
                 pageIndex > 0 && 'border-l border-border',
                 dragOverPage === page.id && 'bg-accent'
               )}
-              onDrop={(e) => handleDrop(e, page.id)}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragOverPage(page.id)
-              }}
-              onDragLeave={() => setDragOverPage(null)}
+              {...dropHandlers(page.id)}
             >
               {page.images.length === 0 ? (
                 <div className="absolute inset-4 border-2 border-dashed border-border rounded-lg flex flex-col items-center justify-center text-muted-foreground">
@@ -108,17 +147,7 @@ export function SpreadCanvas() {
                   <p className="text-sm">Drop photos here</p>
                 </div>
               ) : (
-                layoutPage(page, project.images).items.map(({ placement, ...box }) => (
-                  <PhotoSlot
-                    key={placement.id}
-                    spread={spread}
-                    pageId={page.id}
-                    placement={placement}
-                    asset={project.images[placement.imageId]}
-                    imageUrl={imageUrls[placement.imageId]}
-                    box={box}
-                  />
-                ))
+                photoSlots(page)
               )}
             </div>
           ))}
@@ -147,9 +176,10 @@ interface PhotoSlotProps {
 }
 
 /**
- * One photo on a page. Drag it onto another photo to swap them. Once selected,
- * dragging moves the photo inside its frame, scrolling zooms it, and dropping a
- * library photo on it replaces it.
+ * One photo on a page. Drag it onto another photo to swap them, or onto a page
+ * thumbnail to move it to that page, whether or not it is selected. Once
+ * selected, the handle in its corner moves the photo inside its frame,
+ * scrolling zooms it, and dropping a library photo on it replaces it.
  */
 function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlotProps) {
   const isSelected = useProjectStore((s) => s.editor.selectedPlacementId === placement.id)
@@ -167,7 +197,10 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
     updateImageCrop(spread.id, pageId, placement.id, crop)
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (!isSelected || e.button !== 0) return
+    if (e.button !== 0) return
+    // Keep the press from reaching the photo, which would start dragging it
+    e.preventDefault()
+    e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
     const { x, y } = parsePosition(placement.crop.position)
     pan.current = { x: e.clientX, y: e.clientY, startX: x, startY: y }
@@ -175,7 +208,7 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!pan.current || !asset) return
-    const frame = e.currentTarget.getBoundingClientRect()
+    const frame = e.currentTarget.closest('[data-placement]')!.getBoundingClientRect()
     // How far the photo extends beyond its frame, in screen pixels
     const scale = Math.max(frame.width / asset.width, frame.height / asset.height)
     const overflowX = asset.width * scale * placement.crop.zoom - frame.width
@@ -197,7 +230,8 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
       data-placement={placement.id}
       className={cn(
         'group absolute bg-muted',
-        isSelected ? 'cursor-move touch-none z-10 ring-2 ring-blue-500' : 'cursor-pointer',
+        'cursor-grab active:cursor-grabbing',
+        isSelected && 'z-10 ring-2 ring-blue-500',
         isDropTarget && 'ring-4 ring-blue-400 z-10'
       )}
       style={{
@@ -206,8 +240,13 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
         width: `${box.width}%`,
         height: `${box.height}%`,
       }}
-      draggable={!isSelected}
+      draggable
       onDragStart={(e) => {
+        // Panning with the handle is not a drag
+        if (pan.current) {
+          e.preventDefault()
+          return
+        }
         e.dataTransfer.setData(PLACEMENT_DRAG, placement.id)
         e.dataTransfer.effectAllowed = 'move'
       }}
@@ -228,7 +267,7 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
         if (!from && !imageId) return // let the page add it
         e.preventDefault()
         e.stopPropagation()
-        if (from) swapPlacements(spread.id, from, placement.id)
+        if (from) swapPlacements(from, placement.id)
         else replacePlacementImage(spread.id, placement.id, imageId)
       }}
       onClick={(e) => {
@@ -236,10 +275,6 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
         setSelectedPlacement(placement.id)
         setSelectedImage(placement.imageId)
       }}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={endPan}
-      onPointerCancel={endPan}
       onWheel={(e) => {
         if (!isSelected) return
         const zoom = placement.crop.zoom * Math.exp(-e.deltaY * 0.0015)
@@ -259,6 +294,20 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
           <div className="w-full h-full image-loading" />
         )}
       </div>
+
+      {isSelected && (
+        <div
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endPan}
+          onPointerCancel={endPan}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-1 left-1 p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white cursor-move touch-none"
+          title="Drag to reposition the photo in its frame"
+        >
+          <Move className="w-3.5 h-3.5" />
+        </div>
+      )}
 
       <button
         onPointerDown={(e) => e.stopPropagation()}

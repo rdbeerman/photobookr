@@ -3,11 +3,14 @@ import { Maximize2, RotateCcw, Shuffle, Trash2 } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { cn } from '@/lib/utils'
 import {
+  BLEED,
+  DEFAULT_GAP,
+  MAX_GAP,
   PAGE_HEIGHT,
-  PAGE_WIDTH,
   fillRatios,
   getArrangements,
   layoutPage,
+  pageWidth,
   parseRatio,
   solveLayout,
 } from '@/lib/layout'
@@ -37,26 +40,33 @@ export function PropertiesPanel() {
   const placement = selectedPage?.images.find((i) => i.id === selectedId)
   const pages = selectedPage ? [selectedPage] : spread.pages.filter((p) => p.images.length > 0)
 
-  const pageName = (page: Page) =>
-    spread.pages.length < 2 ? 'Cover' : page === spread.pages[0] ? 'Left page' : 'Right page'
-
   return (
     <aside className="w-64 border-l border-border flex flex-col flex-shrink-0">
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {spread.type === 'cover' && <TitleSettings />}
+
         {selectedPage && placement && (
           <PhotoSettings
             key={placement.id}
             spreadId={spread.id}
             pageId={selectedPage.id}
             placement={placement}
+            isBleed={
+              selectedPage.images.length === 1 && selectedPage.layout === BLEED
+            }
           />
         )}
 
         {pages.map((page) => (
-          <PageSettings key={page.id} spreadId={spread.id} page={page} title={pageName(page)} />
+          <PageSettings
+            key={page.id}
+            spreadId={spread.id}
+            page={page}
+            title={spread.type === 'cover' ? 'Cover' : 'Page'}
+          />
         ))}
 
-        {pages.length === 0 && (
+        {pages.length === 0 && spread.type !== 'cover' && (
           <p className="text-sm text-muted-foreground text-center py-8">
             Drag photos onto a page to get started
           </p>
@@ -74,14 +84,62 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   )
 }
 
+function TitleSettings() {
+  const meta = useProjectStore((s) => s.project?.meta)
+  const updateProjectMeta = useProjectStore((s) => s.updateProjectMeta)
+
+  if (!meta) return null
+
+  const field = (key: 'title' | 'subtitle', label: string) => (
+    <label className="block text-xs text-muted-foreground">
+      {label}
+      <input
+        type="text"
+        value={meta[key] ?? ''}
+        onChange={(e) => updateProjectMeta({ [key]: e.target.value })}
+        className="mt-1 w-full px-2 py-1.5 text-sm text-foreground rounded-md bg-muted"
+      />
+    </label>
+  )
+
+  return (
+    <section className="space-y-3">
+      <SectionTitle>Title page</SectionTitle>
+      {field('title', 'Title')}
+      {field('subtitle', 'Subtitle')}
+      <label className="flex items-center gap-2 text-xs cursor-pointer">
+        <input
+          type="checkbox"
+          checked={meta.scrollHint !== false}
+          onChange={(e) => updateProjectMeta({ scrollHint: e.target.checked })}
+          className="accent-foreground"
+        />
+        Show "Scroll to explore"
+      </label>
+      <label className="flex items-center gap-2 text-xs cursor-pointer">
+        <input
+          type="checkbox"
+          checked={meta.endPage !== false}
+          onChange={(e) => updateProjectMeta({ endPage: e.target.checked })}
+          className="accent-foreground"
+        />
+        Show "End" page
+      </label>
+      <p className="text-xs text-muted-foreground">Drop a photo on the page to add one (optional).</p>
+    </section>
+  )
+}
+
 function PhotoSettings({
   spreadId,
   pageId,
   placement,
+  isBleed,
 }: {
   spreadId: string
   pageId: string
   placement: ImagePlacement
+  isBleed: boolean
 }) {
   const updateImageCrop = useProjectStore((s) => s.updateImageCrop)
   const removeImageFromPage = useProjectStore((s) => s.removeImageFromPage)
@@ -96,7 +154,13 @@ function PhotoSettings({
     <section>
       <SectionTitle>Photo</SectionTitle>
 
-      <div className="grid grid-cols-4 gap-1.5">
+      {isBleed && (
+        <p className="text-xs text-muted-foreground">
+          Full bleed: the page sets the shape. Pick another arrangement to choose a ratio.
+        </p>
+      )}
+
+      <div className={cn('grid grid-cols-4 gap-1.5', isBleed && 'hidden')}>
         {RATIOS.map(({ value, label }) => (
           <button
             key={value}
@@ -124,7 +188,7 @@ function PhotoSettings({
         </button>
       </div>
 
-      {(showCustom || isCustom) && (
+      {!isBleed && (showCustom || isCustom) && (
         <CustomRatio
           key={aspectRatio}
           value={aspectRatio}
@@ -148,7 +212,7 @@ function PhotoSettings({
           className="w-full accent-foreground"
         />
         <p className="text-xs text-muted-foreground">
-          Drag the photo to reposition it, scroll to zoom. Drop a library photo on it to replace it.
+          Drag the handle in the photo's corner to reposition it in its frame, scroll to zoom. Drop a library photo on it to replace it.
         </p>
       </div>
 
@@ -227,6 +291,8 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
   const { arrangement, ratios } = layoutPage(page, images)
   const options = getArrangements(page.images.length)
   if (!arrangement) return null
+  const width = pageWidth(page)
+  const isBleed = arrangement.id === BLEED
 
   const shuffle = () => {
     const next = options[(options.findIndex((o) => o.id === arrangement.id) + 1) % options.length]!
@@ -237,7 +303,7 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
     setPageRatios(
       spreadId,
       page.id,
-      fillRatios(arrangement.tree, ratios).map((r) => `${Math.round(r * 10000) / 10000}:1`)
+      fillRatios(arrangement.tree, ratios, width, page.gap).map((r) => `${Math.round(r * 10000) / 10000}:1`)
     )
 
   return (
@@ -256,15 +322,21 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
               className={cn(buttonClass, 'p-1.5', arrangement.id === option.id ? activeClass : idleClass)}
             >
               {/* A true miniature: drawn with this page's own photo shapes */}
-              <svg viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`} className="w-full">
-                {solveLayout(option.tree, ratios).map((r, i) => (
-                  <rect key={i} {...r} rx="40" className="fill-muted-foreground" />
-                ))}
+              <svg viewBox={`0 0 ${width} ${PAGE_HEIGHT}`} className="w-full">
+                {option.id === BLEED ? (
+                  <rect width={width} height={PAGE_HEIGHT} className="fill-muted-foreground" />
+                ) : (
+                  solveLayout(option.tree, ratios, width, page.gap).map((r, i) => (
+                    <rect key={i} {...r} rx="40" className="fill-muted-foreground" />
+                  ))
+                )}
               </svg>
             </button>
           ))}
         </div>
       )}
+
+      {page.images.length > 1 && <GapSlider spreadId={spreadId} page={page} />}
 
       <div className="flex gap-1.5">
         {options.length > 1 && (
@@ -278,8 +350,9 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
         )}
         <button
           onClick={fill}
+          disabled={isBleed}
           title="Adjust the crops so the photos cover the whole page"
-          className={cn(buttonClass, idleClass, 'flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs')}
+          className={cn(buttonClass, idleClass, 'flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs disabled:opacity-40')}
         >
           <Maximize2 className="w-3 h-3" />
           Fill page
@@ -295,5 +368,45 @@ function PageSettings({ spreadId, page, title }: { spreadId: string; page: Page;
         </button>
       )}
     </section>
+  )
+}
+
+/** Where the default sits along the slider, allowing for the 16px thumb */
+const DEFAULT_MARK = `calc(8px + (100% - 16px) * ${DEFAULT_GAP / MAX_GAP})`
+
+function GapSlider({ spreadId, page }: { spreadId: string; page: Page }) {
+  const setPageGap = useProjectStore((s) => s.setPageGap)
+  const gap = page.gap ?? DEFAULT_GAP
+  const id = `gap-${page.id}`
+
+  return (
+    <div className="my-4">
+      <div className="flex items-center justify-between mb-2">
+        <label htmlFor={id} className="text-xs text-muted-foreground">Spacing</label>
+        <span className="text-xs tabular-nums">{gap}</span>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min="0"
+        max={MAX_GAP}
+        step="10"
+        value={gap}
+        onChange={(e) => setPageGap(spreadId, page.id, Number(e.target.value))}
+        className="block w-full accent-foreground"
+      />
+      <div className="relative h-6">
+        <button
+          onClick={() => setPageGap(spreadId, page.id, DEFAULT_GAP)}
+          disabled={gap === DEFAULT_GAP}
+          title="Reset to default spacing"
+          className="absolute -translate-x-1/2 flex flex-col items-center text-xs text-muted-foreground enabled:hover:text-foreground"
+          style={{ left: DEFAULT_MARK }}
+        >
+          <span className="w-px h-1.5 bg-muted-foreground" />
+          <span className="whitespace-nowrap">Default {DEFAULT_GAP}</span>
+        </button>
+      </div>
+    </div>
   )
 }
