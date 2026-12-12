@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
-import { GripVertical, ImageIcon, Trash2 } from 'lucide-react'
+import { ImageIcon, Move, Trash2 } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { cn } from '@/lib/utils'
-import { LIBRARY_DRAG, PLACEMENT_DRAG } from '@/lib/dragTypes'
+import { LIBRARY_DRAG, PLACEMENT_DRAG, SPREAD_DRAG } from '@/lib/dragTypes'
 import { cropStyle, layoutPage, parsePosition, spreadRatio } from '@/lib/layout'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { TitlePage } from './TitlePage'
@@ -81,6 +81,8 @@ export function SpreadCanvas() {
   const dropHandlers = (pageId: string) => ({
     onDrop: (e: React.DragEvent) => handleDrop(e, pageId),
     onDragOver: (e: React.DragEvent) => {
+      // A spread being reordered can only be dropped in the navigator
+      if (e.dataTransfer.types.includes(SPREAD_DRAG)) return
       e.preventDefault()
       setDragOverPage(pageId)
     },
@@ -175,9 +177,9 @@ interface PhotoSlotProps {
 
 /**
  * One photo on a page. Drag it onto another photo to swap them, or onto a page
- * thumbnail to move it to that page. Once selected, dragging moves the photo
- * inside its frame, scrolling zooms it, and dropping a library photo on it
- * replaces it; the grip handle still drags the whole photo elsewhere.
+ * thumbnail to move it to that page, whether or not it is selected. Once
+ * selected, the handle in its corner moves the photo inside its frame,
+ * scrolling zooms it, and dropping a library photo on it replaces it.
  */
 function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlotProps) {
   const isSelected = useProjectStore((s) => s.editor.selectedPlacementId === placement.id)
@@ -195,7 +197,10 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
     updateImageCrop(spread.id, pageId, placement.id, crop)
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (!isSelected || e.button !== 0) return
+    if (e.button !== 0) return
+    // Keep the press from reaching the photo, which would start dragging it
+    e.preventDefault()
+    e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
     const { x, y } = parsePosition(placement.crop.position)
     pan.current = { x: e.clientX, y: e.clientY, startX: x, startY: y }
@@ -203,7 +208,7 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!pan.current || !asset) return
-    const frame = e.currentTarget.getBoundingClientRect()
+    const frame = e.currentTarget.closest('[data-placement]')!.getBoundingClientRect()
     // How far the photo extends beyond its frame, in screen pixels
     const scale = Math.max(frame.width / asset.width, frame.height / asset.height)
     const overflowX = asset.width * scale * placement.crop.zoom - frame.width
@@ -225,7 +230,8 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
       data-placement={placement.id}
       className={cn(
         'group absolute bg-muted',
-        isSelected ? 'cursor-move touch-none z-10 ring-2 ring-blue-500' : 'cursor-pointer',
+        'cursor-grab active:cursor-grabbing',
+        isSelected && 'z-10 ring-2 ring-blue-500',
         isDropTarget && 'ring-4 ring-blue-400 z-10'
       )}
       style={{
@@ -234,15 +240,15 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
         width: `${box.width}%`,
         height: `${box.height}%`,
       }}
-      draggable={!isSelected}
+      draggable
       onDragStart={(e) => {
+        // Panning with the handle is not a drag
+        if (pan.current) {
+          e.preventDefault()
+          return
+        }
         e.dataTransfer.setData(PLACEMENT_DRAG, placement.id)
         e.dataTransfer.effectAllowed = 'move'
-        // Started from the grip handle: show the whole photo, not just the handle
-        if (e.target !== e.currentTarget) {
-          const frame = e.currentTarget.getBoundingClientRect()
-          e.dataTransfer.setDragImage(e.currentTarget, e.clientX - frame.left, e.clientY - frame.top)
-        }
       }}
       onDragOver={(e) => {
         // A library photo only replaces the selected photo. Anywhere else it
@@ -269,10 +275,6 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
         setSelectedPlacement(placement.id)
         setSelectedImage(placement.imageId)
       }}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={endPan}
-      onPointerCancel={endPan}
       onWheel={(e) => {
         if (!isSelected) return
         const zoom = placement.crop.zoom * Math.exp(-e.deltaY * 0.0015)
@@ -295,13 +297,15 @@ function PhotoSlot({ spread, pageId, placement, asset, imageUrl, box }: PhotoSlo
 
       {isSelected && (
         <div
-          draggable
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endPan}
+          onPointerCancel={endPan}
           onClick={(e) => e.stopPropagation()}
-          className="absolute top-1 left-1 p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white cursor-grab active:cursor-grabbing"
-          title="Drag to move photo"
+          className="absolute top-1 left-1 p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white cursor-move touch-none"
+          title="Drag to reposition the photo in its frame"
         >
-          <GripVertical className="w-3.5 h-3.5" />
+          <Move className="w-3.5 h-3.5" />
         </div>
       )}
 

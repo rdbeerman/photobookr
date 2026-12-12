@@ -45,6 +45,8 @@ interface ProjectStore {
 
   // Actions - Spreads
   addSpread: (type?: Spread['type']) => void
+  /** Inserts an empty spread at `index` (never before the cover) and opens it */
+  insertSpread: (index: number) => void
   removeSpread: (spreadId: string) => void
   reorderSpreads: (fromIndex: number, toIndex: number) => void
 
@@ -273,6 +275,19 @@ export const useProjectStore = create<ProjectStore>()(
         })
       },
 
+      insertSpread: (index) => {
+        set((state) => {
+          const spreads = state.project?.spreads
+          if (!spreads) return
+          const at = Math.min(Math.max(index, 1), spreads.length) // the cover stays first
+          spreads.splice(at, 0, createEmptySpread('spread'))
+          state.editor.currentSpreadIndex = at
+          state.editor.selectedImageId = null
+          state.editor.selectedPlacementId = null
+          state.project!.updatedAt = new Date().toISOString()
+        })
+      },
+
       removeSpread: (spreadId) => {
         set((state) => {
           if (state.project) {
@@ -292,13 +307,16 @@ export const useProjectStore = create<ProjectStore>()(
 
       reorderSpreads: (fromIndex, toIndex) => {
         set((state) => {
-          if (state.project && fromIndex > 0 && toIndex > 0) { // Don't reorder cover
-            const [spread] = state.project.spreads.splice(fromIndex, 1)
-            if (spread) {
-              state.project.spreads.splice(toIndex, 0, spread)
-              state.project.updatedAt = new Date().toISOString()
-            }
-          }
+          const spreads = state.project?.spreads
+          // The cover stays first
+          if (!spreads || fromIndex < 1 || toIndex < 1 || fromIndex === toIndex) return
+          if (fromIndex >= spreads.length || toIndex >= spreads.length) return
+          // Keep showing the same spread wherever it ends up
+          const currentId = spreads[state.editor.currentSpreadIndex]?.id
+          const [spread] = spreads.splice(fromIndex, 1)
+          spreads.splice(toIndex, 0, spread!)
+          state.editor.currentSpreadIndex = Math.max(0, spreads.findIndex((s) => s.id === currentId))
+          state.project!.updatedAt = new Date().toISOString()
         })
       },
 
