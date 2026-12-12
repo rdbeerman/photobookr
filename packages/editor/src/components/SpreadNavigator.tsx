@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Plus, Trash2, ChevronLeft, ChevronRight, ArrowLeftToLine, ArrowRightToLine } from 'lucide-react'
 import { useProjectStore } from '@/store'
@@ -32,9 +32,19 @@ export function SpreadNavigator() {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
   const [insertAt, setInsertAt] = useState<number | null>(null)
   const hover = useRef<{ index: number; timer: number } | null>(null)
+  const strip = useRef<HTMLDivElement>(null)
   const imageUrls = useImageUrls(
     project?.spreads.flatMap((s) => s.pages.flatMap((p) => p.images.map((i) => i.imageId))) ?? []
   )
+
+  const spreadCount = project?.spreads.length ?? 0
+
+  // Keep the open spread in view, however it was opened (arrow keys, buttons, adding one)
+  useEffect(() => {
+    strip.current
+      ?.querySelector(`[data-spread-index="${currentSpreadIndex}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+  }, [currentSpreadIndex, spreadCount])
 
   if (!project) return null
 
@@ -123,7 +133,7 @@ export function SpreadNavigator() {
       </button>
 
       {/* Spread thumbnails */}
-      <div className="flex-1 flex items-center overflow-x-auto scrollbar-hide py-2">
+      <div ref={strip} className="flex-1 flex items-center overflow-x-auto scrollbar-hide py-2">
         {spreads.map((spread, index) => {
           const isActive = index === currentSpreadIndex
 
@@ -133,6 +143,7 @@ export function SpreadNavigator() {
               <ContextMenu.Root>
                 <ContextMenu.Trigger asChild>
                   <div
+                    data-spread-index={index}
                     role="button"
                     tabIndex={0}
                     aria-label={index === 0 ? 'Cover' : `Spread ${index}`}

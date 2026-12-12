@@ -47,6 +47,20 @@
     @apply border-border;
   }
 
+  /* No rubber-banding past the edges, and no touchpad swipe turning into
+     browser back/forward when a scroll area hits its end */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
+  /* The editor fills the window; the document itself never scrolls */
+  html.editor-open,
+  html.editor-open body {
+    height: 100%;
+    overflow: hidden;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv11", "ss01";
