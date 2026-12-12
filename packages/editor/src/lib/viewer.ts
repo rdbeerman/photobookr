@@ -7,6 +7,10 @@ import { mountMusicPlayer } from './musicPlayer'
 /** Where the export puts the book's music */
 export const MUSIC_PATH = 'audio/music.mp3'
 
+/** Where the export puts Swiper, so the book needs no CDN (see lib/viewerAssets.ts) */
+export const SWIPER_JS_PATH = 'lib/swiper-bundle.min.js'
+export const SWIPER_CSS_PATH = 'lib/swiper-bundle.min.css'
+
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 }
@@ -61,7 +65,7 @@ export function generateViewerHtml(project: Project): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${escapeHtml(title)}</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
+    <link rel="stylesheet" href="${SWIPER_CSS_PATH}">
     <style>
 ${bookCss}
         * {
@@ -473,7 +477,7 @@ ${bookCss}
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+    <script src="${SWIPER_JS_PATH}"></script>
     <script>
         const slides = ${slidesJson};
         let swiper = null;

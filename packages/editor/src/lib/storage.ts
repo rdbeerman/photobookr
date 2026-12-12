@@ -1,7 +1,7 @@
 import { get, set, del, delMany, keys, values, createStore } from 'idb-keyval'
 import type { BookSummary, ImageAsset, ImageVariant, MusicAsset, Project, ExportOptions, StorageAdapter } from '@/types'
 import { generateId, hashFile } from './utils'
-import { MUSIC_PATH, generateViewerHtml } from './viewer'
+import { MUSIC_PATH, SWIPER_CSS_PATH, SWIPER_JS_PATH, generateViewerHtml } from './viewer'
 import { readCaptureTime } from './exif'
 
 // Create a custom store for images (separate from default)
@@ -243,9 +243,13 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 
   async exportProject(project: Project, _options: ExportOptions): Promise<Blob> {
-    // Import JSZip dynamically
-    const JSZip = (await import('jszip')).default
+    const [{ default: JSZip }, { SWIPER_JS, SWIPER_CSS }] = await Promise.all([
+      import('jszip'),
+      import('./viewerAssets'),
+    ])
     const zip = new JSZip()
+    // Photos and music are already compressed; the text files are not
+    const media = { compression: 'STORE' } as const
 
     // The export is meant to be published, so it holds only what the viewer
     // shows: no project data (filenames, capture times) and no photos that
@@ -267,20 +271,22 @@ export class LocalStorageAdapter implements StorageAdapter {
           throw new Error(`A photo is missing from storage: ${name}`)
         }
         // Optimized variants are always JPEG, whatever was uploaded
-        optimizedFolder.file(`${imageId}.jpg`, blob)
+        optimizedFolder.file(`${imageId}.jpg`, blob, media)
       }
     }
 
     if (project.music) {
       const blob = await this.getMusicBlob(project.music.id)
       if (!blob) throw new Error(`The music is missing from storage: ${project.music.filename}`)
-      zip.file(MUSIC_PATH, blob)
+      zip.file(MUSIC_PATH, blob, media)
     }
 
-    // Add the standalone viewer
+    // The standalone viewer and the slider it runs on
     zip.file('index.html', generateViewerHtml(project))
+    zip.file(SWIPER_JS_PATH, SWIPER_JS)
+    zip.file(SWIPER_CSS_PATH, SWIPER_CSS)
 
-    return zip.generateAsync({ type: 'blob' })
+    return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })
   }
 }
 
