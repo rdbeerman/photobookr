@@ -7,6 +7,8 @@ export interface Project {
   theme: Theme
   spreads: Spread[]
   images: Record<string, ImageAsset>
+  /** Background music, looped in the preview and the exported book */
+  music?: MusicAsset
   createdAt: string
   updatedAt: string
 }
@@ -80,6 +82,14 @@ export interface ImageAsset {
   /** EXIF capture time, "YYYY:MM:DD HH:MM:SS" */
   takenAt?: string
   // Blob URLs are transient, stored separately
+}
+
+export interface MusicAsset {
+  id: string
+  filename: string
+  size: number
+  type: string
+  // The audio itself is stored separately, like photos
 }
 
 // Storage adapter interface for pluggable backends

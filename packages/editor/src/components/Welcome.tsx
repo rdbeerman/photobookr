@@ -205,6 +205,8 @@ export function Welcome() {
         {/* Footer */}
         <p className="text-center text-xs text-muted-foreground">
           Books are saved in this browser &middot; Your photos stay private
+          <br />
+          Download a backup to keep a book safe or move it to another computer
         </p>
       </div>
     </div>

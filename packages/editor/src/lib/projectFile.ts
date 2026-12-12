@@ -4,7 +4,7 @@
 import { storage } from './storage'
 import { generateId } from './utils'
 import { MAX_GAP } from './layout'
-import type { ImageAsset, ImageVariant, Page, Project, Spread } from '@/types'
+import type { ImageAsset, ImageVariant, MusicAsset, Page, Project, Spread } from '@/types'
 
 export const PROJECT_EXTENSION = '.photobookr'
 
@@ -14,6 +14,7 @@ const FOLDERS: Record<ImageVariant, string> = {
   thumbnail: 'thumbnails',
 }
 const VARIANTS = Object.keys(FOLDERS) as ImageVariant[]
+const MUSIC_FOLDER = 'music'
 
 export async function createProjectFile(project: Project): Promise<Blob> {
   const JSZip = (await import('jszip')).default
@@ -26,6 +27,11 @@ export async function createProjectFile(project: Project): Promise<Blob> {
       if (!blob) throw new Error(`A photo is missing from storage: ${project.images[id]!.filename}`)
       zip.file(`${FOLDERS[variant]}/${id}`, blob)
     }
+  }
+  if (project.music) {
+    const blob = await storage.getMusicBlob(project.music.id)
+    if (!blob) throw new Error(`The music is missing from storage: ${project.music.filename}`)
+    zip.file(`${MUSIC_FOLDER}/${project.music.id}`, blob)
   }
   // Photos are already compressed
   return zip.generateAsync({ type: 'blob', compression: 'STORE' })
@@ -40,6 +46,17 @@ export async function readProjectFile(file: Blob): Promise<Project> {
   const json = await zip.file('project.json')?.async('string')
   if (!json) throw new Error('This is not a Photobookr project file.')
   const project = parseProject(JSON.parse(json))
+
+  if (project.music) {
+    const entry = zip.file(`${MUSIC_FOLDER}/${project.music.id}`)
+    if (entry) {
+      const blob = new Blob([await entry.async('arraybuffer')], { type: project.music.type })
+      await storage.putMusicBlob(project.music.id, blob)
+    } else {
+      // The book still opens without its music
+      project.music = undefined
+    }
+  }
 
   for (const asset of Object.values(project.images)) {
     for (const variant of VARIANTS) {
@@ -137,6 +154,16 @@ function parseProject(input: unknown): Project {
   })
   if (spreads.length === 0) throw new Error('This project file has no pages.')
 
+  const musicData = object(data.music)
+  const music: MusicAsset | undefined = ID.test(text(musicData.id))
+    ? {
+        id: text(musicData.id),
+        filename: text(musicData.filename, 'Music'),
+        size: num(musicData.size, 0),
+        type: match(musicData.type, /^audio\/[\w.+-]+$/, 'audio/mpeg'),
+      }
+    : undefined
+
   const meta = object(data.meta)
   const theme = object(data.theme)
   const now = new Date().toISOString()
@@ -158,6 +185,7 @@ function parseProject(input: unknown): Project {
     },
     spreads,
     images,
+    music,
     createdAt: text(data.createdAt, now),
     updatedAt: text(data.updatedAt, now),
   }

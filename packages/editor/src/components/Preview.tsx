@@ -7,6 +7,8 @@ import { useProjectStore } from '@/store'
 import { spreadRatio } from '@/lib/layout'
 import { hasCustomColors } from '@/lib/bookTheme'
 import { useImageUrls } from '@/lib/useImageUrls'
+import { storage } from '@/lib/storage'
+import { mountMusicPlayer } from '@/lib/musicPlayer'
 import { SpreadView } from './SpreadView'
 import { TitlePage } from './TitlePage'
 
@@ -33,6 +35,7 @@ export function Preview() {
   const setViewMode = useProjectStore((s) => s.setViewMode)
 
   const [currentIndex, setCurrentIndex] = useState(0)
+  const musicRef = useMusic(project?.music?.id)
   const swiperRef = useRef<SwiperType | null>(null)
 
   // Lightbox state
@@ -605,6 +608,9 @@ export function Preview() {
         )}
       </div>
 
+      {/* Background music and its volume control */}
+      <div ref={musicRef} className={lbPhase !== 'closed' ? 'lightbox-open' : undefined} />
+
       {/* Lightbox */}
       <div
         ref={lightboxRef}
@@ -700,4 +706,36 @@ export function Preview() {
       `}</style>
     </div>
   )
+}
+
+/** Plays the book's music while the preview is open; returns the control's container. */
+function useMusic(musicId: string | undefined) {
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!musicId) return
+    let cancelled = false
+    let url: string | undefined
+    let unmount: (() => void) | undefined
+
+    storage
+      .getMusicUrl(musicId)
+      .then((musicUrl) => {
+        url = musicUrl
+        if (cancelled || !containerRef.current) {
+          URL.revokeObjectURL(musicUrl)
+          return
+        }
+        unmount = mountMusicPlayer(containerRef.current, musicUrl)
+      })
+      .catch((error) => console.error('Could not load the music:', error))
+
+    return () => {
+      cancelled = true
+      unmount?.()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [musicId])
+
+  return containerRef
 }
