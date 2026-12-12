@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ArchiveRestore, Check, ChevronLeft, Download, Eye, Monitor, Moon, MoreHorizontal, Sun, Undo2, Redo2 } from 'lucide-react'
+import { ArchiveRestore, Check, ChevronLeft, Download, Eye, Monitor, Moon, MoreHorizontal, Music, Sun, Trash2, Undo2, Redo2, Upload } from 'lucide-react'
 import { useProjectStore } from '@/store'
 import { storage } from '@/lib/storage'
 import { cn, downloadBlob, slugify } from '@/lib/utils'
@@ -99,6 +99,8 @@ export function Header() {
 
       {/* Right: Actions */}
       <div className="flex items-center gap-2">
+        <MusicMenu />
+
         <DropdownMenu.Root>
           <DropdownMenu.Trigger className={iconButton} title="More" aria-label="More">
             <MoreHorizontal className="w-4 h-4" />
@@ -173,6 +175,95 @@ export function Header() {
         </button>
       </div>
     </header>
+  )
+}
+
+/** Adds, replaces or removes the book's background music (an MP3). */
+function MusicMenu() {
+  const music = useProjectStore((s) => s.project?.music)
+  const setMusic = useProjectStore((s) => s.setMusic)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return
+    if (file.type !== 'audio/mpeg' && !/\.mp3$/i.test(file.name)) {
+      showAlert({ title: 'Not an MP3', message: 'Choose an .mp3 file for the music.' })
+      return
+    }
+    try {
+      setMusic(await storage.uploadMusic(file))
+    } catch (error) {
+      console.error('Adding music failed:', error)
+      showAlert({
+        title: 'Could not add the music',
+        message: error instanceof Error ? error.message : 'Please try again.',
+      })
+    }
+  }
+
+  const input = (
+    <input
+      ref={inputRef}
+      type="file"
+      accept=".mp3,audio/mpeg"
+      className="hidden"
+      onChange={(e) => {
+        handleFile(e.target.files?.[0])
+        e.target.value = ''
+      }}
+    />
+  )
+
+  if (!music) {
+    return (
+      <>
+        {input}
+        <button
+          className={iconButton}
+          onClick={() => inputRef.current?.click()}
+          title="Add music (MP3)"
+          aria-label="Add music"
+        >
+          <Music className="w-4 h-4" />
+        </button>
+      </>
+    )
+  }
+
+  return (
+    <>
+      {input}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          className={cn(iconButton, 'text-foreground')}
+          title={`Music: ${music.filename}`}
+          aria-label="Music"
+        >
+          <Music className="w-4 h-4" />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="end"
+            sideOffset={6}
+            className="z-[2000] w-[240px] rounded-lg border border-border bg-background p-1 shadow-lg"
+          >
+            <DropdownMenu.Label className="px-2.5 pt-1.5 pb-1">
+              <div className="text-xs text-muted-foreground">Music, loops in the book</div>
+              <div className="text-sm truncate" title={music.filename}>{music.filename}</div>
+            </DropdownMenu.Label>
+            <DropdownMenu.Separator className="my-1 h-px bg-border" />
+            <DropdownMenu.Item onSelect={() => inputRef.current?.click()} className={menuItem}>
+              <Upload className="w-4 h-4 text-muted-foreground" />
+              <span className="text-sm">Replace…</span>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={() => setMusic(undefined)} className={menuItem}>
+              <Trash2 className="w-4 h-4 text-muted-foreground" />
+              <span className="text-sm">Remove music</span>
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </>
   )
 }
 
