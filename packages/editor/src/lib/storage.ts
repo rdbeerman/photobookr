@@ -1,4 +1,4 @@
-import { get, set, del, keys, createStore } from 'idb-keyval'
+import { get, set, del, createStore } from 'idb-keyval'
 import type { ImageAsset, ImageVariant, Project, ExportOptions, StorageAdapter } from '@/types'
 import { generateId, hashFile } from './utils'
 import { generateViewerHtml } from './viewer'
@@ -194,28 +194,27 @@ export class LocalStorageAdapter implements StorageAdapter {
     const JSZip = (await import('jszip')).default
     const zip = new JSZip()
 
-    // Add layout.json
-    zip.file('layout.json', JSON.stringify(project, null, 2))
+    // The export is meant to be published, so it holds only what the viewer
+    // shows: no project data (filenames, capture times) and no photos that
+    // sit in the library without being placed in the book. The layout is
+    // already baked into index.html.
+    const placedIds = new Set(
+      project.spreads.flatMap((spread) =>
+        spread.pages.flatMap((page) => page.images.map((placement) => placement.imageId))
+      )
+    )
 
-    // Add images
-    const imagesFolder = zip.folder('images')
-    const optimizedFolder = imagesFolder?.folder('optimized')
+    const optimizedFolder = zip.folder('images')?.folder('optimized')
 
     if (optimizedFolder) {
-      const imageKeys = await keys(imageStore)
-      for (const key of imageKeys) {
-        const keyStr = key.toString()
-        if (keyStr.endsWith('-optimized')) {
-          const imageId = keyStr.replace('-optimized', '')
-          const asset = project.images[imageId]
-          if (asset) {
-            const blob = await get<Blob>(keyStr, imageStore)
-            if (blob) {
-              // Optimized variants are always JPEG, whatever was uploaded
-              optimizedFolder.file(`${imageId}.jpg`, blob)
-            }
-          }
+      for (const imageId of placedIds) {
+        const blob = await get<Blob>(`${imageId}-optimized`, imageStore)
+        if (!blob) {
+          const name = project.images[imageId]?.filename ?? imageId
+          throw new Error(`A photo is missing from storage: ${name}`)
         }
+        // Optimized variants are always JPEG, whatever was uploaded
+        optimizedFolder.file(`${imageId}.jpg`, blob)
       }
     }
 

@@ -40,7 +40,7 @@ export function Header() {
       console.error('Export failed:', error)
       showAlert({
         title: 'Export failed',
-        message: 'Please try again.',
+        message: error instanceof Error ? error.message : 'Please try again.',
       })
     }
   }
