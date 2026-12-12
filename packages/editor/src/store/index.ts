@@ -35,9 +35,6 @@ interface ProjectStore {
   undo: () => void
   redo: () => void
 
-  /** `updatedAt` of the project when it was last saved to or opened from a file */
-  savedAt: string | null
-  markSaved: (updatedAt: string) => void
   closeProject: () => void
 
   // Actions - Project
@@ -196,21 +193,13 @@ export const useProjectStore = create<ProjectStore>()(
       imageUrls: {},
       past: [],
       future: [],
-      savedAt: null,
 
       undo: () => travel('past'),
       redo: () => travel('future'),
 
-      markSaved: (updatedAt) => {
-        set((state) => {
-          state.savedAt = updatedAt
-        })
-      },
-
       closeProject: () => {
         set((state) => {
           state.project = null
-          state.savedAt = null
           state.editor.currentProjectId = null
           state.editor.currentSpreadIndex = 0
           state.editor.selectedImageId = null
@@ -247,7 +236,6 @@ export const useProjectStore = create<ProjectStore>()(
       loadProject: (project) => {
         set((state) => {
           state.project = joinPages(project)
-          state.savedAt = project.updatedAt
           state.editor.currentProjectId = project.id
           state.editor.currentSpreadIndex = 0
           state.editor.selectedImageId = null
@@ -564,7 +552,6 @@ export const useProjectStore = create<ProjectStore>()(
       },
       partialize: (state) => ({
         project: state.project,
-        savedAt: state.savedAt,
         editor: {
           currentProjectId: state.editor.currentProjectId,
           currentSpreadIndex: state.editor.currentSpreadIndex,

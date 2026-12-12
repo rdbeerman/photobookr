@@ -1,5 +1,13 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  // Matches index.css: the system setting, unless data-theme on <html> overrides it
+  darkMode: [
+    'variant',
+    [
+      '@media (prefers-color-scheme: dark) { &:not([data-theme="light"] *) }',
+      '&:is([data-theme="dark"] *)',
+    ],
+  ],
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",

@@ -1,11 +1,20 @@
-import { get, set, del, createStore } from 'idb-keyval'
-import type { ImageAsset, ImageVariant, Project, ExportOptions, StorageAdapter } from '@/types'
+import { get, set, del, delMany, keys, values, createStore } from 'idb-keyval'
+import type { BookSummary, ImageAsset, ImageVariant, Project, ExportOptions, StorageAdapter } from '@/types'
 import { generateId, hashFile } from './utils'
 import { generateViewerHtml } from './viewer'
 import { readCaptureTime } from './exif'
 
 // Create a custom store for images (separate from default)
 const imageStore = createStore('photobookr-images', 'images')
+// Every book kept in this browser, keyed by project id
+const bookStore = createStore('photobookr-books', 'books')
+
+/**
+ * Photos stored during this session. They may not be in any book yet (an
+ * import still running, or one whose book was closed meanwhile), so the
+ * cleanup leaves them for the next session.
+ */
+const storedThisSession = new Set<string>()
 
 /**
  * Client-side image processing using Canvas API
@@ -116,6 +125,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     ])
 
     // Store in IndexedDB
+    storedThisSession.add(id)
     await Promise.all([
       set(`${id}-original`, file, imageStore),
       set(`${id}-optimized`, optimized, imageStore),
@@ -142,6 +152,7 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 
   async putImageBlob(imageId: string, variant: ImageVariant, blob: Blob): Promise<void> {
+    storedThisSession.add(imageId)
     await set(`${imageId}-${variant}`, blob, imageStore)
   }
 
@@ -162,31 +173,45 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 
   async saveProject(project: Project): Promise<void> {
-    localStorage.setItem(`project-${project.id}`, JSON.stringify(project))
+    await set(project.id, project, bookStore)
   }
 
   async loadProject(id: string): Promise<Project | null> {
-    const data = localStorage.getItem(`project-${id}`)
-    return data ? JSON.parse(data) : null
+    return (await get<Project>(id, bookStore)) ?? null
   }
 
-  async listProjects(): Promise<Project['meta'][]> {
-    const projects: Project['meta'][] = []
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i)
-      if (key?.startsWith('project-')) {
-        const data = localStorage.getItem(key)
-        if (data) {
-          const project = JSON.parse(data) as Project
-          projects.push(project.meta)
-        }
-      }
-    }
-    return projects
+  async listProjects(): Promise<BookSummary[]> {
+    const books = await values<Project>(bookStore)
+    return books
+      .map((book) => ({
+        id: book.id,
+        title: book.meta.title,
+        updatedAt: book.updatedAt,
+        photoCount: Object.keys(book.images).length,
+      }))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 
   async deleteProject(id: string): Promise<void> {
-    localStorage.removeItem(`project-${id}`)
+    await del(id, bookStore)
+    await this.deleteUnusedImages()
+  }
+
+  /**
+   * Deletes stored photos that no book uses. Photos are kept while their book
+   * is open, even after removal from it, so undo can bring them back; this
+   * runs when no undo history can refer to them.
+   */
+  async deleteUnusedImages(...openProjects: (Project | null)[]): Promise<void> {
+    const books = await values<Project>(bookStore)
+    for (const project of openProjects) if (project) books.push(project)
+    const used = new Set(books.flatMap((book) => Object.keys(book.images)))
+    // Keys are "<image id>-<variant>"
+    const unused = (await keys(imageStore)).filter((key) => {
+      const id = String(key).split('-')[0]!
+      return !used.has(id) && !storedThisSession.has(id)
+    })
+    await delMany(unused, imageStore)
   }
 
   async exportProject(project: Project, _options: ExportOptions): Promise<Blob> {

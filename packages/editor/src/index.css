@@ -15,8 +15,10 @@
     --primary-foreground: 0 0% 98%;
   }
 
+  /* Dark follows the system unless the appearance menu picked one
+     (data-theme on <html>, see lib/appearance.ts) */
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --background: 0 0% 9%;
       --foreground: 0 0% 93%;
       --muted: 0 0% 14.9%;
@@ -27,6 +29,18 @@
       --primary: 0 0% 93%;
       --primary-foreground: 0 0% 9%;
     }
+  }
+
+  :root[data-theme="dark"] {
+    --background: 0 0% 9%;
+    --foreground: 0 0% 93%;
+    --muted: 0 0% 14.9%;
+    --muted-foreground: 0 0% 60%;
+    --border: 0 0% 18%;
+    --accent: 0 0% 14.9%;
+    --accent-foreground: 0 0% 98%;
+    --primary: 0 0% 93%;
+    --primary-foreground: 0 0% 9%;
   }
 
   * {

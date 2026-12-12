@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { useProjectStore } from '@/store'
 import { parsePosition } from './layout'
-import { saveProjectToFile } from './projectActions'
+import { SAVE_SHORTCUT_EVENT } from './projectActions'
 import { confirmRemovePhoto, isDialogOpen } from '@/lib/dialogs'
 
 const MAX_ZOOM = 3
@@ -37,8 +37,9 @@ function handleKeyDown(e: KeyboardEvent) {
   const command = e.metaKey || e.ctrlKey
 
   if (command && !e.altKey && key === 's') {
+    // Books save as they change; this only keeps the browser from saving the page
     e.preventDefault()
-    saveProjectToFile()
+    window.dispatchEvent(new Event(SAVE_SHORTCUT_EVENT))
     return
   }
 

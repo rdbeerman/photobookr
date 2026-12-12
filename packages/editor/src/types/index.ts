@@ -92,11 +92,19 @@ export interface StorageAdapter {
   // Project operations
   saveProject(project: Project): Promise<void>
   loadProject(id: string): Promise<Project | null>
-  listProjects(): Promise<ProjectMeta[]>
+  listProjects(): Promise<BookSummary[]>
   deleteProject(id: string): Promise<void>
 
   // Export
   exportProject(project: Project, options: ExportOptions): Promise<Blob>
+}
+
+/** A book on the welcome screen's shelf */
+export interface BookSummary {
+  id: string
+  title: string
+  updatedAt: string
+  photoCount: number
 }
 
 export type ImageVariant = 'original' | 'optimized' | 'thumbnail'
