@@ -124,10 +124,13 @@ function findPlacement(project: Project, placementId: string) {
   return null
 }
 
+/** Ids of the photos placed somewhere in the book */
+export function usedImageIds(spreads: Project['spreads']): Set<string> {
+  return new Set(spreads.flatMap((s) => s.pages.flatMap((p) => p.images.map((i) => i.imageId))))
+}
+
 export function unusedImages(project: Project): ImageAsset[] {
-  const used = new Set(
-    project.spreads.flatMap((s) => s.pages.flatMap((p) => p.images.map((i) => i.imageId)))
-  )
+  const used = usedImageIds(project.spreads)
   return Object.values(project.images).filter((image) => !used.has(image.id))
 }
 
