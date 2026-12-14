@@ -1,6 +1,6 @@
 import { useEffect, useCallback, useRef, useState } from 'react'
 import { Swiper, SwiperSlide } from 'swiper/react'
-import { Keyboard, Mousewheel } from 'swiper/modules'
+import { Keyboard } from 'swiper/modules'
 import type { Swiper as SwiperType } from 'swiper'
 import 'swiper/css'
 import { useProjectStore } from '@/store'
@@ -9,6 +9,7 @@ import { hasCustomColors } from '@/lib/bookTheme'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { storage } from '@/lib/storage'
 import { mountMusicPlayer } from '@/lib/musicPlayer'
+import { mountWheelPager } from '@/lib/wheelPager'
 import { SpreadView } from './SpreadView'
 import { TitlePage } from './TitlePage'
 
@@ -26,6 +27,9 @@ interface Rect {
   width: number
   height: number
 }
+
+/** Page turn duration, ms */
+const SPEED = 600
 
 export function Preview() {
   const project = useProjectStore((s) => s.project)
@@ -106,6 +110,22 @@ export function Preview() {
     },
     [project, setViewMode, lbPhase]
   )
+
+  // Wheel and touchpad page turns (see lib/wheelPager.ts)
+  const lbPhaseRef = useRef(lbPhase)
+  lbPhaseRef.current = lbPhase
+  const [swiperEl, setSwiperEl] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!swiperEl) return
+    return mountWheelPager(swiperEl, (direction) => {
+      const swiper = swiperRef.current
+      if (!swiper || lbPhaseRef.current !== 'closed') return false
+      const from = swiper.activeIndex
+      if (direction > 0) swiper.slideNext()
+      else swiper.slidePrev()
+      return swiper.activeIndex !== from
+    }, SPEED)
+  }, [swiperEl])
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown)
@@ -535,13 +555,15 @@ export function Preview() {
 
       {/* Swiper */}
       <Swiper
-        modules={[Keyboard, Mousewheel]}
+        modules={[Keyboard]}
         direction="vertical"
-        mousewheel
         keyboard={{ enabled: lbPhase === 'closed' }}
-        speed={600}
+        speed={SPEED}
         className="w-full h-full"
-        onSwiper={(swiper) => { swiperRef.current = swiper }}
+        onSwiper={(swiper) => {
+          swiperRef.current = swiper
+          setSwiperEl(swiper.el)
+        }}
         onSlideChange={(swiper) => setCurrentIndex(swiper.activeIndex)}
       >
         {/* Title page */}
