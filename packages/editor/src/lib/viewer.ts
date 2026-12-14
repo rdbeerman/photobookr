@@ -3,6 +3,7 @@ import bookCss from '../book.css?raw'
 import { hasCustomColors } from './bookTheme'
 import { PAGE_HEIGHT, PAGE_WIDTH, cropStyle, layoutPage, spreadRatio } from './layout'
 import { mountMusicPlayer } from './musicPlayer'
+import { mountWheelPager } from './wheelPager'
 
 /** Where the export puts the book's music */
 export const MUSIC_PATH = 'audio/music.mp3'
@@ -631,7 +632,6 @@ ${bookCss}
 
             swiper = new Swiper('#photobook', {
                 direction: 'vertical',
-                mousewheel: true,
                 keyboard: true,
                 speed: 600,
                 on: {
@@ -641,6 +641,13 @@ ${bookCss}
                     }
                 }
             });
+
+            (${mountWheelPager.toString()})(swiper.el, (direction) => {
+                if (lbPhase !== 'closed') return false;
+                const from = swiper.activeIndex;
+                if (direction > 0) swiper.slideNext(); else swiper.slidePrev();
+                return swiper.activeIndex !== from;
+            }, 600);
         }
 
         /* -------------------- Lightbox -------------------- */

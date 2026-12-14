@@ -42,7 +42,8 @@
 }
 
 /* Background music control (lib/musicPlayer.ts): a speaker button in the top
-   right that reveals a vertical volume slider */
+   right with a vertical volume slider. With a mouse (.music-hover) the button
+   mutes and the slider shows on hover; on touch screens a tap opens it. */
 .music {
   position: fixed;
   top: calc(1rem + env(safe-area-inset-top, 0px));
@@ -110,11 +111,32 @@
   transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
 }
 
-.music.open .music-panel {
+.music.open .music-panel,
+.music-hover:hover .music-panel,
+.music-hover:has(:focus-visible) .music-panel {
   opacity: 1;
   visibility: visible;
   transform: none;
   transition-delay: 0s;
+}
+
+/* Keeps the hover across the gap between the button and the slider */
+.music-hover .music-panel::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  bottom: 100%;
+  height: 8px;
+}
+
+/* A moment's grace before the slider hides, for a pointer that overshoots */
+.music-hover .music-panel {
+  transition: opacity 0.18s ease 0.25s, transform 0.18s ease 0.25s, visibility 0s linear 0.43s;
+}
+
+.music-hover:hover .music-toggle {
+  color: var(--book-fg);
 }
 
 .music-slider {

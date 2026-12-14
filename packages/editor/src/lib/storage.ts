@@ -1,6 +1,7 @@
 import { get, set, del, delMany, keys, values, createStore } from 'idb-keyval'
 import type { BookSummary, ImageAsset, ImageVariant, MusicAsset, Project, ExportOptions, StorageAdapter } from '@/types'
-import { generateId, hashFile } from './utils'
+import { generateId, hashFile, slugify } from './utils'
+import { PUBLISH_GUIDE_PATH, generatePublishGuide } from './publishGuide'
 import { MUSIC_PATH, SWIPER_CSS_PATH, SWIPER_JS_PATH, generateViewerHtml } from './viewer'
 import { readCaptureTime } from './exif'
 
@@ -285,6 +286,8 @@ export class LocalStorageAdapter implements StorageAdapter {
     zip.file('index.html', generateViewerHtml(project))
     zip.file(SWIPER_JS_PATH, SWIPER_JS)
     zip.file(SWIPER_CSS_PATH, SWIPER_CSS)
+    // How to put all of the above online
+    zip.file(PUBLISH_GUIDE_PATH, generatePublishGuide(slugify(project.meta.title), !!project.music))
 
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })
   }
