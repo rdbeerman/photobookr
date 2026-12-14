@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react'
-import { ImagePlus, PanelLeftClose, PanelLeftOpen, Trash2, Wand2, X } from 'lucide-react'
-import { unusedImages, useProjectStore } from '@/store'
+import { useCallback, useMemo, useState } from 'react'
+import { Check, ImagePlus, PanelLeftClose, PanelLeftOpen, Trash2, Wand2, X } from 'lucide-react'
+import { unusedImages, usedImageIds, useProjectStore } from '@/store'
 import { droppedFiles, importPhotos } from '@/lib/importPhotos'
 import { useImageUrls } from '@/lib/useImageUrls'
 import { cn, formatFileSize } from '@/lib/utils'
@@ -33,6 +33,8 @@ export function PhotoLibrary() {
   }
 
   const images = project?.images ? Object.values(project.images) : []
+  const spreads = project?.spreads
+  const usedIds = useMemo(() => usedImageIds(spreads ?? []), [spreads])
 
   const handleFiles = useCallback(
     async (files: File[]) => {
@@ -200,6 +202,16 @@ export function PhotoLibrary() {
                   className="w-full h-full object-cover"
                   loading="lazy"
                 />
+
+                {usedIds.has(image.id) && (
+                  <div
+                    className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-foreground text-background flex items-center justify-center shadow"
+                    title="In the book"
+                    aria-label="In the book"
+                  >
+                    <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                  </div>
+                )}
 
                 {/* Hover overlay */}
                 <div
