@@ -474,7 +474,7 @@ ${bookCss}
         <button class="lightbox-ui lightbox-close" id="lightboxClose" type="button">&#10005; Close</button>
         <div class="lightbox-ui lightbox-hint">
             <span class="hint-touch">Tap or swipe to close</span>
-            <span class="hint-desktop">Tap anywhere or press Esc</span>
+            <span class="hint-desktop">&larr; &rarr; to browse &middot; Esc to close</span>
         </div>
     </div>
 
@@ -782,7 +782,8 @@ ${bookCss}
             }
         }
 
-        function openLightbox(img) {
+        // Sizes the lightbox frame and image for a photo of the book
+        function fitLightboxTo(img) {
             const cropWrapper = img.closest('.crop-wrapper');
             let ratio, isCropped = false;
 
@@ -800,7 +801,6 @@ ${bookCss}
             lbFinal = targetRect(ratio);
 
             lbImg.src = img.currentSrc || img.src;
-            lbBackdrop.style.opacity = '';
             lbFrame.style.left = lbFinal.left + 'px';
             lbFrame.style.top = lbFinal.top + 'px';
             lbFrame.style.width = lbFinal.width + 'px';
@@ -816,7 +816,11 @@ ${bookCss}
                 lbImg.style.objectPosition = '';
                 lbImg.style.transform = '';
             }
+        }
 
+        function openLightbox(img) {
+            fitLightboxTo(img);
+            lbBackdrop.style.opacity = '';
             lightbox.classList.add('open');
             lockBookBehind(true);
 
@@ -876,6 +880,32 @@ ${bookCss}
             });
         }
 
+        // Shows the previous (-1) or next (+1) photo of the book in the open lightbox
+        function stepLightbox(direction) {
+            if (lbPhase !== 'open' && lbPhase !== 'opening') return;
+            const photos = Array.from(document.querySelectorAll('#slides .crop-wrapper img'));
+            const index = photos.indexOf(lbSource);
+            const next = index < 0 ? null : photos[index + direction];
+            if (!next) return;
+
+            // Turn the book behind to the photo's page, so closing returns to it
+            const slide = next.closest('.swiper-slide');
+            if (swiper) {
+                const slideIndex = swiper.slides.indexOf(slide);
+                if (slideIndex >= 0 && slideIndex !== swiper.activeIndex) swiper.slideTo(slideIndex, 0);
+            } else if (slide) {
+                window.scrollTo(0, slide.offsetTop);
+            }
+
+            resetZoom();
+            lbImg.style.transformOrigin = '';
+            fitLightboxTo(next);
+            lbBackdrop.style.opacity = '';
+            setTransform(REST_TRANSFORM, 0);
+            lbPhase = 'open';
+            lbImg.decode().catch(() => {});
+        }
+
         window.addEventListener('resize', () => {
             if (lbPhase === 'closed') return;
             const ratio = lbFinal.width / lbFinal.height;
@@ -900,7 +930,10 @@ ${bookCss}
             if (e.key === 'Escape' || e.key === 'ArrowUp') {
                 e.preventDefault();
                 closeLightbox();
-            } else if (['ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Home', 'End'].includes(e.key)) {
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                stepLightbox(e.key === 'ArrowLeft' ? -1 : 1);
+            } else if (['ArrowDown', ' ', 'Home', 'End'].includes(e.key)) {
                 e.preventDefault();
             }
         });
