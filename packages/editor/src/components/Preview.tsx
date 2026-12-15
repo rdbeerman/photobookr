@@ -84,33 +84,6 @@ export function Preview() {
     ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
     : false
 
-  // Keyboard navigation
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (!project) return
-
-      // Lightbox keyboard handling
-      if (lbPhase !== 'closed') {
-        if (e.key === 'Escape' || e.key === 'ArrowUp') {
-          e.preventDefault()
-          closeLightbox()
-        } else if (['ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Home', 'End'].includes(e.key)) {
-          e.preventDefault()
-        }
-        return
-      }
-
-      // Arrow keys are handled by Swiper's keyboard module
-      if (e.key === 'Escape') {
-        setViewMode('edit')
-      } else if (e.key === ' ') {
-        e.preventDefault()
-        swiperRef.current?.slideNext()
-      }
-    },
-    [project, setViewMode, lbPhase]
-  )
-
   // Wheel and touchpad page turns (see lib/wheelPager.ts)
   const lbPhaseRef = useRef(lbPhase)
   lbPhaseRef.current = lbPhase
@@ -126,11 +99,6 @@ export function Preview() {
       return swiper.activeIndex !== from
     }, SPEED)
   }, [swiperEl])
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleKeyDown])
 
   // Lightbox helpers
   const safeInsets = useCallback(() => {
@@ -192,7 +160,8 @@ export function Preview() {
     return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`
   }, [])
 
-  const openLightbox = useCallback((img: HTMLImageElement) => {
+  /** Where and how the lightbox shows a photo of the book. */
+  const lightboxView = useCallback((img: HTMLImageElement) => {
     const cropWrapper = img.closest('.crop-wrapper')
     let ratio: number
     let isCropped = false
@@ -213,8 +182,11 @@ export function Preview() {
         ? img.naturalWidth / img.naturalHeight
         : (img.clientWidth / Math.max(1, img.clientHeight)) || 1
     }
+    return { final: targetRect(ratio), isCropped, cropStyles }
+  }, [targetRect])
 
-    const final = targetRect(ratio)
+  const openLightbox = useCallback((img: HTMLImageElement) => {
+    const { final, isCropped, cropStyles } = lightboxView(img)
     const from = sourceRect(img)
 
     setLbSource(img)
@@ -251,7 +223,7 @@ export function Preview() {
     if (swiperRef.current?.keyboard) {
       swiperRef.current.keyboard.disable()
     }
-  }, [targetRect, sourceRect, flipTransform, reducedMotion, lbPhase])
+  }, [lightboxView, sourceRect, flipTransform, reducedMotion])
 
   const closeLightbox = useCallback(() => {
     if (lbPhase === 'closed' || lbPhase === 'closing') return
@@ -297,6 +269,71 @@ export function Preview() {
       }
     }, ms + 50)
   }, [lbPhase, lbSource, lbFinal, sourceRect, flipTransform, reducedMotion])
+
+  /** Shows the previous (-1) or next (+1) photo of the book in the open lightbox. */
+  const stepLightbox = useCallback((direction: -1 | 1) => {
+    if (lbPhase !== 'open' && lbPhase !== 'opening') return
+    const swiper = swiperRef.current
+    if (!swiper || !lbSource) return
+    const photos = Array.from(swiper.el.querySelectorAll<HTMLImageElement>('.crop-wrapper img'))
+    const index = photos.indexOf(lbSource)
+    const next = index < 0 ? undefined : photos[index + direction]
+    if (!next) return
+
+    // Turn the book behind to the photo's page, so closing returns to it
+    const slide = next.closest('.swiper-slide')
+    const slideIndex = slide ? swiper.slides.indexOf(slide as HTMLElement) : -1
+    if (slideIndex >= 0 && slideIndex !== swiper.activeIndex) swiper.slideTo(slideIndex, 0)
+
+    const { final, isCropped, cropStyles } = lightboxView(next)
+    setLbSource(next)
+    setLbFinal(final)
+    setLbImageSrc(next.currentSrc || next.src)
+    setLbIsCropped(isCropped)
+    setLbCropStyles(cropStyles)
+    setBackdropOpacity(1)
+    setZoomScale(1)
+    setZoomPanX(0)
+    setZoomPanY(0)
+    setFrameTransition('')
+    setFrameTransform('translate(0px, 0px) scale(1, 1)')
+    setLbPhase('open')
+  }, [lbPhase, lbSource, lightboxView])
+
+  // Keyboard navigation
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (!project) return
+
+      // Lightbox keyboard handling
+      if (lbPhase !== 'closed') {
+        if (e.key === 'Escape' || e.key === 'ArrowUp') {
+          e.preventDefault()
+          closeLightbox()
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          stepLightbox(e.key === 'ArrowLeft' ? -1 : 1)
+        } else if (['ArrowDown', ' ', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault()
+        }
+        return
+      }
+
+      // Arrow keys are handled by Swiper's keyboard module
+      if (e.key === 'Escape') {
+        setViewMode('edit')
+      } else if (e.key === ' ') {
+        e.preventDefault()
+        swiperRef.current?.slideNext()
+      }
+    },
+    [project, setViewMode, lbPhase, closeLightbox, stepLightbox]
+  )
+
+  useEffect(() => {
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [handleKeyDown])
 
   // Lightbox touch handlers
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
@@ -711,7 +748,7 @@ export function Preview() {
             bottom: 'calc(3vh + env(safe-area-inset-bottom, 0px))',
           }}
         >
-          Tap anywhere or press Esc
+          ← → to browse · Esc to close
         </div>
       </div>
 
