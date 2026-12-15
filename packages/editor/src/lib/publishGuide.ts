@@ -12,13 +12,21 @@ export function generatePublishGuide(slug: string, hasMusic: boolean): string {
   return `HOW TO PUBLISH YOUR PHOTO BOOK
 ==============================
 
-This folder is a complete website. Put it online with any service that
-hosts static files, and share the link it gives you.
+Your download contains a complete website. To view the book offline, unzip
+it and double-click index.html. You don't need to upload anything.
+
+ABOUT PRIVACY
+-------------
+
+Before uploading personal photos, check who can view the published book.
+Anyone can open a public book if they find its link, even if you don't
+share it. For private online sharing, set up access controls before you
+upload. If you can't restrict access, keep the book offline.
 
 Before you start:
 
-  * Unzip the download first. Every service below wants the unzipped
-    folder (or the files inside it), not the .zip itself.
+  * Netlify Drop and Cloudflare Pages let you upload the ZIP directly.
+    For the other options below, unzip it first.
   * Keep the files together. index.html needs these next to it,
     with the same names: ${folders}.
   * index.html must sit at the top level of what you upload, not inside
@@ -26,14 +34,12 @@ Before you start:
   * This file is not part of the book. You can delete it before
     uploading, or leave it; it does no harm.
 
-To look at the book on your own computer, double-click index.html.
-
 
 OPTION 1: NETLIFY DROP (easiest, about a minute)
 ------------------------------------------------
 
   1. Go to https://app.netlify.com/drop
-  2. Drag the unzipped folder onto the page.
+  2. Drag the ZIP or the unzipped folder onto the page.
   3. Netlify gives you a link such as https://random-name.netlify.app
 
 Without an account the site is removed after an hour. Sign up (free)
@@ -52,12 +58,12 @@ OPTION 2: CLOUDFLARE PAGES (free, no time limit)
      "Upload assets" (Cloudflare sometimes calls it "Drag and drop
      your files").
   3. Give the project a name, for example ${slug}
-  4. Drag the unzipped folder onto the page and choose Deploy site.
+  4. Drag the ZIP or the unzipped folder onto the page and choose Deploy site.
   5. Your book is at https://${slug}.pages.dev
      (or whichever name you chose).
 
 To update it: open the project, choose Create deployment, and upload
-the new folder.
+the new ZIP or unzipped folder.
 
 
 OPTION 3: GITHUB PAGES (free, good if you already use GitHub)
@@ -109,13 +115,5 @@ https://your-domain/${slug}/
 No server software, database or build step is needed: these are plain
 files.
 
-
-ABOUT PRIVACY
--------------
-
-Anyone who has the link can see the book. Services may also list or
-index public sites. If the book is private, share the link only with
-people you trust, and prefer a host that lets you add a password (for
-example Netlify's paid plans or Cloudflare Access).
 `
 }
